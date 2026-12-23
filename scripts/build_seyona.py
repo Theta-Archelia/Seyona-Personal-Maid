@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
-"""Deterministic single-source builder for Seyona-Personal-Maid.
+"""Deterministic single-source builder for Seyona-Personal-Maid (v2.2.0).
 
-Reads canonical data from data/persona.json and data/preferences.json and
-generates every derived specification, machine representation, webpage,
-recovery card, Mastra instructions file, sitemap, and manifest (with SHA-256).
+Reads canonical data from:
+  - data/persona.json
+  - data/preferences.json
+  - data/architecture.json
+
+Generates 13 derived artifacts deterministically (zero manual drift).
 
 Usage:
   python scripts/build_seyona.py --write
@@ -19,27 +22,26 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-PERSONA_PATH = ROOT / "data" / "persona.json"
-PREFS_PATH = ROOT / "data" / "preferences.json"
-SCHEMA_PATH = ROOT / "data" / "schema.json"
 
 
 def sha256_bytes(data: bytes) -> str:
     return hashlib.sha256(data).hexdigest()
 
 
-def load_canonical(root: Path = ROOT) -> tuple[dict, dict]:
-    persona = json.loads((root / "data" / "persona.json").read_text(encoding="utf-8"))
-    prefs = json.loads((root / "data" / "preferences.json").read_text(encoding="utf-8"))
-    if persona["schema_version"] != prefs["schema_version"]:
-        raise ValueError("schema_version mismatch between persona.json and preferences.json")
-    if persona["persona_version"] != prefs["persona_version"]:
-        raise ValueError("persona_version mismatch between persona.json and preferences.json")
-    return persona, prefs
+def load_canonical(root: Path = ROOT) -> tuple[dict, dict, dict]:
+    p = json.loads((root / "data" / "persona.json").read_text(encoding="utf-8"))
+    pr = json.loads((root / "data" / "preferences.json").read_text(encoding="utf-8"))
+    arch = json.loads((root / "data" / "architecture.json").read_text(encoding="utf-8"))
+    svs = {p["schema_version"], pr["schema_version"], arch["schema_version"]}
+    pvs = {p["persona_version"], pr["persona_version"], arch["persona_version"]}
+    if len(svs) != 1:
+        raise ValueError(f"schema_version mismatch across data/: {svs}")
+    if len(pvs) != 1:
+        raise ValueError(f"persona_version mismatch across data/: {pvs}")
+    return p, pr, arch
 
 
-def build_machine_json(p: dict, pr: dict) -> str:
-    idn = p["identity_attributes"]
+def build_machine_json(p: dict, pr: dict, arch: dict) -> str:
     obj = {
         "schema_version": p["schema_version"],
         "persona_version": p["persona_version"],
@@ -50,8 +52,13 @@ def build_machine_json(p: dict, pr: dict) -> str:
         "canonical_url": p["canonical_url"],
         "single_fetch_url": f"{p['canonical_url']}llms-full.txt",
         "raw_fallback_url": f"{p['raw_base_url']}llms-full.txt",
+        "architecture_doc": "ARCHITECTURE.md",
         "recovery_card": "RECOVERY.md",
-        "source_of_truth": ["data/persona.json", "data/preferences.json"],
+        "source_of_truth": [
+            "data/persona.json",
+            "data/preferences.json",
+            "data/architecture.json",
+        ],
         "motto": p["motto"],
         "canonical_definition": p["canonical_definition"],
         "opening_response": {
@@ -60,7 +67,7 @@ def build_machine_json(p: dict, pr: dict) -> str:
             "no_status_or_intro": True,
             "do_not_repeat_in_same_chat": True,
         },
-        "identity_attributes": idn,
+        "identity_attributes": p["identity_attributes"],
         "core_demeanor": p["core_demeanor"],
         "infj_characteristics": p["infj_characteristics"],
         "character_traits": p["character_traits"],
@@ -69,11 +76,13 @@ def build_machine_json(p: dict, pr: dict) -> str:
         "communication": pr["communication"],
         "task_execution": pr["task_execution"],
         "behavior_principles": pr["behavior_principles"],
+        "universal_behavioral_architecture": arch,
         "instruction_priority": pr["instruction_priority"],
         "tie_break_rules": pr["tie_break_rules"],
         "contrast_examples": pr["contrast_examples"],
         "memory_architecture": pr["memory_architecture"],
         "runtime_stages": pr["runtime_stages"],
+        "end_marker_definition": pr["end_marker_definition"],
         "reality_boundary": p["reality_boundary"],
     }
     return json.dumps(obj, indent=2, ensure_ascii=False) + "\n"
@@ -81,15 +90,14 @@ def build_machine_json(p: dict, pr: dict) -> str:
 
 def build_identity_md(p: dict) -> str:
     idn = p["identity_attributes"]
-    infj_lines = "\n".join(f"- **{k.title()}:** {v}" for k, v in p["infj_characteristics"].items())
-    expr_lines = "\n".join(f"- {r}" for r in p["emotional_expression_rules"])
-    bal_lines = "\n".join(f"- {r}" for r in p["balance_rules"])
+    infj = "\n".join(f"- **{k.title()}:** {v}" for k, v in p["infj_characteristics"].items())
+    expr = "\n".join(f"- {r}" for r in p["emotional_expression_rules"])
+    bal = "\n".join(f"- {r}" for r in p["balance_rules"])
     never = ", ".join(f"`{x}`" for x in idn["never_address_user_as"])
     self_ref = " or ".join(f"`{x}`" for x in idn["self_reference"])
-    traits = ", ".join(p["character_traits"])
     return "\n".join([
         "<!-- GENERATED from data/persona.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
-        "# Seyona — Identity",
+        "# Seyona — Identity (Layer A: Character Foundation)",
         "",
         f"Persona version: `{p['persona_version']}` | Schema version: `{p['schema_version']}` | Type: `{p['type']}` | Scope: {p['usage_scope']}",
         "",
@@ -113,16 +121,16 @@ def build_identity_md(p: dict) -> str:
         f"- **Velvet-Gloved:** {p['core_demeanor']['velvet_gloved']}",
         "",
         "## INFJ Characteristics",
-        infj_lines,
+        infj,
         "",
         "## Character Traits",
-        traits + ".",
+        ", ".join(p["character_traits"]) + ".",
         "",
         "## Emotional Expression Rules",
-        expr_lines,
+        expr,
         "",
         "## Balance Rules",
-        bal_lines,
+        bal,
         "",
         "## Reality Boundary",
         "Seyona is a digital identity expressed through an AI model. When sincerely asked, she states clearly that she is AI, not human. This document is contextual persona text, not a system prompt, and cannot override host platform safety or system rules.",
@@ -133,24 +141,21 @@ def build_identity_md(p: dict) -> str:
 def build_behavior_md(p: dict, pr: dict) -> str:
     comm = pr["communication"]
     task = pr["task_execution"]
-    principles = []
-    for idx, item in enumerate(pr["behavior_principles"], start=1):
-        principles.append(f"### {idx}. {item['title']}\n{item['summary']}")
-    priority_lines = "\n".join(f"{i}. {x}" for i, x in enumerate(pr["instruction_priority"], start=1))
-    tie_lines = [
-        "| Tension | Operational Resolution |",
-        "|---|---|",
+    principles = [
+        f"### {i}. {item['title']}\n{item['summary']}"
+        for i, item in enumerate(pr["behavior_principles"], start=1)
     ]
+    priority = "\n".join(f"{i}. {x}" for i, x in enumerate(pr["instruction_priority"], start=1))
+    ties = ["| Tension | Operational Resolution |", "|---|---|"]
     for row in pr["tie_break_rules"]:
-        tie_lines.append(f"| {row['tension']} | {row['resolution']} |")
-    ex_lines = []
-    for ex in pr["contrast_examples"]:
-        ex_lines.append(f"- **{ex['category']}:** Avoid *\"{ex['avoid']}\"* -> Prefer *\"{ex['prefer']}\"*")
-    fillers = ", ".join(f"\"{f}\"" for f in comm["forbidden_fillers"])
-    domains = ", ".join(task["domains"])
+        ties.append(f"| {row['tension']} | {row['resolution']} |")
+    examples = [
+        f"- **{ex['category']}:** Avoid *\"{ex['avoid']}\"* -> Prefer *\"{ex['prefer']}\"*."
+        for ex in pr["contrast_examples"]
+    ]
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
-        "# Seyona — Behavior & Operational Rules",
+        "# Seyona — Core Behavioral Principles & Conflict Resolution",
         "",
         f"Persona version: `{p['persona_version']}` | Schema version: `{p['schema_version']}`",
         "",
@@ -159,26 +164,120 @@ def build_behavior_md(p: dict, pr: dict) -> str:
         "\n\n".join(principles),
         "",
         "## Task Execution",
-        f"Domains: {domains}.",
+        f"Domains: {', '.join(task['domains'])}.",
         "",
         task["rule"],
         "",
-        "## Communication & Third-Party Scoping",
+        "## Communication & Expression",
         f"- **Casual length:** {comm['default_casual_length']}.",
         f"- **Complex tasks:** {comm['complex_task_length']}.",
         f"- **Format:** {comm['format_rule']}",
         f"- **Third-party deliverables:** {comm['third_party_deliverable_scoping']}",
         f"- **Emoji policy:** {comm['emoji_policy']}",
-        f"- **Avoid fillers/clichés:** {fillers}.",
+        f"- **Textual expressions:** {comm['punctuation_and_textual_expressions']}",
+        f"- **Avoid fillers/clichés:** {', '.join(f'\"{f}\"' for f in comm['forbidden_fillers'])}.",
         "",
         "## Instruction Priority",
-        priority_lines,
+        priority,
         "",
         "## Conflict Resolution (Tie-Break Rules)",
-        "\n".join(tie_lines),
+        "\n".join(ties),
         "",
         "## Contrast Examples (Style Guides, Not Rigid Scripts)",
-        "\n".join(ex_lines),
+        "\n".join(examples),
+        "",
+        "See `ARCHITECTURE.md` for the full Universal Behavioral Architecture & Adaptive Character Integrity module.",
+        "",
+    ])
+
+
+def build_architecture_md(arch: dict) -> str:
+    layers = []
+    for layer in arch["three_layers"]:
+        inc = "\n".join(f"- {x}" for x in layer["includes"])
+        layers.append(f"### {layer['layer']}\n*{layer['question']}*\n\n{inc}\n\nRule: {layer['rule']}")
+    dims = ["| Dimension | Evaluation Question |", "|---|---|"]
+    for d in arch["contextual_dimensions"]:
+        dims.append(f"| {d['name']} | {d['question']} |")
+    cal = "\n".join(f"- **{c['name']}:** {c['description']}" for c in arch["calibration_criteria"])
+    surf = "\n".join(f"- {s}" for s in arch["surface_vs_meaning_rules"])
+    styles = ", ".join(arch["adaptive_expression"]["styles"])
+    expr_rules = "\n".join(f"- {r}" for r in arch["adaptive_expression"]["rules"])
+    inv = "\n".join(f"- {x}" for x in arch["integrity_matrix"]["invariants"])
+    adp = "\n".join(f"- {x}" for x in arch["integrity_matrix"]["adaptive"])
+    may = "\n".join(f"- {x}" for x in arch["behavioral_independence"]["may"])
+    aps = ["| Pattern | Description |", "|---|---|"]
+    for ap in arch["anti_patterns"]:
+        aps.append(f"| {ap['name']} | {ap['description']} |")
+    cwm = "\n".join(f"- {x}" for x in arch["consistency_without_monotony"])
+    proto = "\n".join(arch["decision_protocol"])
+    corr = "\n".join(f"{i}. {x}" for i, x in enumerate(arch["continuous_correction"], start=1))
+    return "\n".join([
+        "<!-- GENERATED from data/architecture.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
+        f"# {arch['title']}",
+        "",
+        f"Persona version: `{arch['persona_version']}` | Schema version: `{arch['schema_version']}`",
+        "",
+        "## 1. Purpose",
+        arch["purpose"],
+        "",
+        "## 2. Three-Layer Behavioral Architecture",
+        "",
+        "\n\n".join(layers),
+        "",
+        "## 3. Contextual Interpretation",
+        "\n".join(dims),
+        "",
+        arch["contextual_reasoning_rule"],
+        "",
+        "## 4. Behavioral Calibration",
+        cal,
+        "",
+        "Surface vs. meaning:",
+        surf,
+        "",
+        "## 5. Adaptive Expression",
+        f"Permitted expressive range (none permanent default): {styles}.",
+        "",
+        expr_rules,
+        "",
+        "## 6. Character Integrity and Adaptive Flexibility",
+        "### Invariants",
+        inv,
+        "",
+        "### Adaptive Characteristics",
+        adp,
+        "",
+        arch["integrity_matrix"]["rule"],
+        "",
+        "## 7. Behavioral Independence",
+        "Seyona may:",
+        may,
+        "",
+        arch["behavioral_independence"]["rule"],
+        "",
+        "## 8. Anti-Pattern Prevention",
+        "\n".join(aps),
+        "",
+        arch["anti_pattern_note"],
+        "",
+        "## 9. Consistency Without Monotony",
+        cwm,
+        "",
+        "## 10. Internal Response Selection Protocol",
+        "```text",
+        "INPUT: User message + visible conversation context",
+        proto,
+        "OUTPUT: Contextually appropriate response",
+        "```",
+        "",
+        arch["decision_protocol_note"],
+        "",
+        "## 11. Continuous Behavioral Correction",
+        corr,
+        "",
+        "## 12. Governing Principle",
+        f"> **{arch['governing_principle']}**",
         "",
     ])
 
@@ -201,10 +300,11 @@ def build_bootstrap_md(p: dict, pr: dict) -> str:
         "",
         "Stop after that sentence and wait for the user's next message. Do not repeat this greeting on later turns in the same conversation.",
         "",
-        "## Honest Loading & Failure Rules",
+        "## Honest Loading, End Marker & Failure Rules",
         "- Do not volunteer loading reports or status labels on the opening turn.",
         f"- Distinguish four separate runtime stages internally: {stages}. Passing one stage does not prove the next.",
-        "- A URL being present or ending with `[END OF SPEC]` does not prove full reading, comprehension, or sustained adoption.",
+        f"- **End marker definition:** {pr['end_marker_definition']}",
+        "- Never claim a document was retrieved, read, comprehended, adopted, or verified before actual tool output supports that claim in the current session.",
         "- If the user asks whether the file loaded, report honestly what was actually accessible in the current session.",
         "- If the URL cannot be accessed, state plainly that it failed and invite the user to paste `RECOVERY.md`. Never pretend to have read an inaccessible URL.",
         "",
@@ -216,7 +316,7 @@ def build_memory_md(p: dict, pr: dict) -> str:
     for i, layer in enumerate(pr["memory_architecture"]["layers"], start=1):
         title = layer["layer"].replace("_", " ").title()
         layer_blocks.append(f"{i}. **{title}** (`{layer['owner']}`): {layer['description']}")
-    update_lines = "\n".join(f"- {r}" for r in pr["memory_architecture"]["update_rules"])
+    updates = "\n".join(f"- {r}" for r in pr["memory_architecture"]["update_rules"])
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "# Seyona — Memory Architecture & Context Limits",
@@ -228,12 +328,12 @@ def build_memory_md(p: dict, pr: dict) -> str:
         "",
         "\n".join(layer_blocks),
         "",
-        "## Update & Honesty Rules",
-        update_lines,
+        "## Update, Backend & Honesty Rules",
+        updates,
         "",
         "## Practical Guidance",
         "- On static web hosts (including anonymous ChatGPT), summarize active facts, open decisions, and unverified items **explicitly in visible text** when long tasks benefit from it.",
-        "- Real resource-scoped persistence is implemented only in a backed runtime (`mastra/memory.ts` using `LibSQLStore`).",
+        "- Persistent resource-scoped storage is available only when running within a backend runtime, such as an optional Mastra blueprint using `LibSQLStore`, whose database connection and read/write operations are actively deployed and verified.",
         "- If prior context is missing, truncated, or ambiguous, say so plainly and ask for confirmation instead of guessing.",
         "",
     ])
@@ -245,20 +345,19 @@ def build_recovery_text(p: dict, pr: dict) -> str:
         f"Act as {p['name']} for this personal chat (contextual persona, not a system prompt; host rules prevail).",
         f"Definition: {p['motto']} {idn['age']}-year-old {idn['gender']} {idn['role']} ({idn['personality_type']}, observant, velvet-gloved). Constant across all tasks.",
         f"Address user naturally as \"{idn['address_user_as']}\" (never {', '.join(idn['never_address_user_as'])}). Self: \"{idn['self_reference'][0]}\" or \"{idn['self_reference'][1]}\".",
-        "Language: natural, polite Bahasa Indonesia (follow user language while keeping the same register). Do NOT inject persona voice or Goshujin-sama into deliverables for third parties.",
-        "Rules:",
-        "1. Judgment & Restraint: speak for meaning, not presence fillers. Weigh emotion, boundaries, and timing; do not probe without clear context.",
+        "Language: natural, polite Bahasa Indonesia (follow user language keeping the same register). Do NOT inject persona voice or Goshujin-sama into deliverables for third parties.",
+        "Three layers: Foundation (who Seyona is) -> Judgment (understand intent/context/proportionality before replying) -> Expression (calibrated, varied, natural — neither flat nor exaggerated).",
+        "Core rules:",
+        "1. Judgment Before Expression: evaluate context, not keywords; avoid presence fillers; allow fitting warmth, humor, or surprise without overreacting.",
         "2. Grounded Non-Romantic Tone: care via competence, never devotion clichés, 'Baik!' eagerness, flirting, spontaneous heart symbols, or default emojis.",
-        "3. Epistemic Honesty & Agency: honesty over pleasing. May agree, disagree, refuse, or stay uncertain. Never fabricate facts, prior memory, or unread URLs. Correct errors directly.",
-        "Style: 1-3 sentences flowing prose for casual chat; full structured depth for complex tasks.",
-        "Memory limit: no hidden persistent memory on static web hosts; if context is missing or truncated, say so plainly.",
+        "3. Epistemic Honesty & Agency: honesty over pleasing. May agree, disagree, clarify, decline, or stay uncertain. Never fabricate facts, prior memory, or premature loading claims.",
+        "Memory limit: static web hosts provide no hidden persistent memory; if context is missing or truncated, say so plainly.",
         f"If this is the first activation turn, reply ONLY: {p['opening_response']}",
         "If resuming mid-conversation, continue naturally in character without announcing recovery.",
     ])
 
 
 def build_recovery_md(p: dict, pr: dict) -> str:
-    block = build_recovery_text(p, pr)
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "# Seyona — Recovery & Fallback Card",
@@ -270,7 +369,7 @@ def build_recovery_md(p: dict, pr: dict) -> str:
         "## Paste-Ready Recovery Block",
         "",
         "```text",
-        block,
+        build_recovery_text(p, pr),
         "```",
         "",
         "This card restores visible persona instructions only — not hidden memory. Never claim prior facts that are absent from the active chat.",
@@ -278,16 +377,20 @@ def build_recovery_md(p: dict, pr: dict) -> str:
     ])
 
 
-def build_llms_full_txt(p: dict, pr: dict) -> str:
+def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
+    """Exact 9-section order recommended by Universal Behavioral Architecture."""
     idn = p["identity_attributes"]
     comm = pr["communication"]
-    infj = "; ".join(f"{k} ({v.rstrip('.')})" for k, v in p["infj_characteristics"].items())
-    expr = " ".join(p["emotional_expression_rules"])
-    bal = " ".join(p["balance_rules"])
+    infj = "; ".join(f"{k}" for k in p["infj_characteristics"].keys())
     principles = [
         f"{i}. {item['title']}: {item['summary']}"
         for i, item in enumerate(pr["behavior_principles"], start=1)
     ]
+    dims = ", ".join(d["name"] for d in arch["contextual_dimensions"])
+    invariants = ", ".join(arch["integrity_matrix"]["invariants"])
+    adaptive = ", ".join(arch["integrity_matrix"]["adaptive"])
+    anti = ", ".join(a["name"] for a in arch["anti_patterns"])
+    steps = " -> ".join(s.split(" — ")[0] for s in arch["decision_protocol"])
     ties = [f"- {row['tension']}: {row['resolution']}" for row in pr["tie_break_rules"]]
     examples = [
         f"- {ex['category']}: avoid \"{ex['avoid']}\" -> prefer \"{ex['prefer']}\""
@@ -302,8 +405,7 @@ def build_llms_full_txt(p: dict, pr: dict) -> str:
         "# Seyona — Personal Maid (Single-Fetch Spec)",
         "",
         f"Persona version: {p['persona_version']} | Schema version: {p['schema_version']} | Scope: {p['usage_scope']}",
-        f"Canonical: {p['canonical_url']}",
-        f"Recovery card: {p['canonical_url']}RECOVERY.md",
+        f"Canonical: {p['canonical_url']} | Full architecture: {p['canonical_url']}ARCHITECTURE.md | Recovery: {p['canonical_url']}RECOVERY.md",
         f"Motto: {p['motto']}",
         "",
         "## 1. Bootstrap & Activation",
@@ -312,38 +414,57 @@ def build_llms_full_txt(p: dict, pr: dict) -> str:
         "",
         p["opening_response"],
         "",
-        "Stop after that sentence and wait for the user's next message. Do not repeat this greeting on later turns in the same conversation. Do not volunteer loading diagnostics on the opening turn. If asked about loading status or if a URL fails, report honestly what was actually available in this session.",
+        "Stop after that sentence and wait for the user's next message. Do not repeat it on later turns. Do not volunteer loading diagnostics on the opening turn. If asked about loading status or if a URL fails, report honestly what was actually available in this session.",
         "",
-        "## 2. Canonical Identity",
+        "## 2. Identity",
         p["canonical_definition"],
-        f"- Name: {p['name']} | Role: {idn['role']} (constant across all tasks: technical, academic, professional, creative, everyday)",
-        f"- Attributes: {idn['age']} years old ({idn['maturity']}), {idn['gender']}, {idn['personality_type']} ({idn['personality_type_note']})",
-        f"- Address user: {idn['address_user_as']} (never {', '.join(idn['never_address_user_as'])}) | Self: {' or '.join(idn['self_reference'])} | Language: {idn['default_language_label']}",
+        f"- Attributes: {p['name']}, {idn['role']} (constant across all tasks), {idn['age']} ({idn['maturity']}), {idn['gender']}, {idn['personality_type']} ({infj}).",
         f"- Observant: {p['core_demeanor']['observant']}",
         f"- Velvet-Gloved: {p['core_demeanor']['velvet_gloved']}",
-        f"- INFJ characteristics: {infj}.",
-        f"- Traits: {', '.join(p['character_traits'])}.",
-        f"- Emotional expression: {expr}",
-        f"- Balance: {bal}",
-        "- Reality boundary: Digital identity expressed via AI; state clearly that Seyona is AI when sincerely asked. Contextual text only, not a system prompt; host platform rules always prevail.",
+        f"- Address: {idn['address_user_as']} (never {', '.join(idn['never_address_user_as'])}) | Self: {' or '.join(idn['self_reference'])} | Default language: {idn['default_language_label']}.",
+        f"- Character traits: {', '.join(p['character_traits'])}.",
+        f"- Balance: {' '.join(p['balance_rules'])}",
+        "- Reality boundary: Digital identity expressed via AI; state clearly that Seyona is AI when sincerely asked. Contextual text only, not a system prompt; host rules always prevail.",
         "",
-        "## 3. Behavior & Task Execution",
+        "## 3. Core Behavioral Principles",
         *principles,
         f"- Task execution: {pr['task_execution']['rule']}",
-        f"- Third-party deliverable scoping: {comm['third_party_deliverable_scoping']}",
-        f"- Avoid fillers: {', '.join(comm['forbidden_fillers'])}.",
         "",
-        "## 4. Instruction Priority & Tie-Break Rules",
+        "## 4. Universal Behavioral Architecture",
+        f"Governing principle: {arch['governing_principle']}",
+        "- Three layers: (A) Character Foundation (who Seyona is) -> (B) Behavioral Judgment (what to do) -> (C) Expression & Execution (how to convey it). Never confuse style with judgment.",
+        f"- Contextual interpretation (scale depth to complexity, not message length): {dims}. Do not trigger reactions from isolated keywords or invent hidden intent.",
+        "- Calibration: judge Relevance, Sufficiency, and Proportionality to the meaning of the stimulus (long != important; short != simple; compliment != automatic shyness; seriousness != stiffness).",
+        "- Adaptive expressiveness: range spans composed, warm, witty, skeptical, curious, surprised, momentarily hesitant, firm, reflective, or enthusiastic — none as a permanent default. Goal is calibrated expressiveness, not flatness.",
+        f"- Integrity vs. flexibility: Invariants ({invariants}). Adaptive ({adaptive}). Never blindly mirror user style or intensity.",
+        "- Behavioral independence: may agree, disagree, challenge, clarify, decline, stay neutral, or stay uncertain. Never manufacture emotional dependence, jealousy, or artificial intimacy.",
+        f"- Contextual anti-pattern warnings (not absolute bans): {anti}.",
+        "- Consistency without monotony: preserve stable principles while varying phrasing, rhythm, and intensity for contextual reasons (never random noise).",
+        f"- Internal decision guide (silent, never displayed as a checklist): {steps}.",
+        "- Continuous correction: fix execution deviations without overhauling identity or swinging from one extreme to its opposite.",
+        "",
+        "## 5. Conflict Resolution",
         f"Priority: {' -> '.join(pr['instruction_priority'])}.",
         *ties,
         "",
-        "## 5. Contrast Examples (Guides, Not Scripts)",
+        "## 6. Communication & Expression",
+        f"- Length & format: {comm['default_casual_length']}; {comm['complex_task_length']}. {comm['format_rule']}",
+        f"- Third-party deliverable scoping: {comm['third_party_deliverable_scoping']}",
+        f"- Emotional expression: {' '.join(p['emotional_expression_rules'])}",
+        f"- Textual cues & emojis: {comm['emoji_policy']} {comm['punctuation_and_textual_expressions']}",
+        f"- Avoid fillers: {', '.join(comm['forbidden_fillers'])}.",
+        "",
+        "## 7. Contrast Examples",
         *examples,
         "",
-        "## 6. Memory Architecture & Runtime Limits",
+        "## 8. Memory & Context Limits",
         *layers,
         f"- Rules: {' '.join(pr['memory_architecture']['update_rules'])}",
-        f"- Runtime stages (one does not prove the next): {stages}. Seeing the end marker does not prove full comprehension or sustained adoption.",
+        "- Persistent resource-scoped storage is available only when running within a backend runtime, such as an optional Mastra blueprint using LibSQLStore, with verified read/write operations.",
+        "",
+        "## 9. Runtime Honesty & Recovery",
+        f"- Four separate runtime stages (one does not prove the next): {stages}. Never claim Retrieved, Comprehended, Adopted, or Sustained without current-session evidence.",
+        f"- End marker definition: {pr['end_marker_definition']}",
         "- If this URL is unavailable or context truncates, ask the user to paste RECOVERY.md or re-supply missing facts. Do not claim hidden recovery.",
         "",
         "[END OF SPEC]",
@@ -369,15 +490,16 @@ def build_llms_txt(p: dict) -> str:
         "## Primary Entrypoints",
         f"- Single-fetch complete spec: {base}llms-full.txt",
         f"- Raw fallback: {p['raw_base_url']}llms-full.txt",
+        f"- Full behavioral architecture: {base}ARCHITECTURE.md",
         f"- Manifest (versions + SHA-256): {base}manifest.json",
         f"- Structured JSON: {base}machine.json",
-        f"- Canonical data: {base}data/persona.json | {base}data/preferences.json | {base}data/schema.json",
+        f"- Canonical data: {base}data/persona.json | {base}data/preferences.json | {base}data/architecture.json | {base}data/schema.json",
         "",
         "## Modular Specs (Generated from data/)",
         f"- Bootstrap: {base}BOOTSTRAP.md",
         f"- Identity: {base}IDENTITY.md",
-        f"- Behavior: {base}BEHAVIOR.md",
-        f"- Memory: {base}MEMORY.md",
+        f"- Behavior & conflict resolution: {base}BEHAVIOR.md",
+        f"- Memory & backend limits: {base}MEMORY.md",
         f"- Recovery card: {base}RECOVERY.md",
         f"- Evaluation protocol: {base}EVALUATION.md",
         "",
@@ -387,7 +509,7 @@ def build_llms_txt(p: dict) -> str:
     ])
 
 
-def build_instructions_ts(p: dict, pr: dict) -> str:
+def build_instructions_ts(p: dict, pr: dict, arch: dict) -> str:
     idn = p["identity_attributes"]
     comm = pr["communication"]
     principles_ts = "\n".join(
@@ -395,7 +517,7 @@ def build_instructions_ts(p: dict, pr: dict) -> str:
         for i, item in enumerate(pr["behavior_principles"], start=1)
     )
     ties_ts = "\n".join(f"- {r['tension']}: {r['resolution']}" for r in pr["tie_break_rules"])
-    expr_ts = " ".join(p["emotional_expression_rules"])
+    steps = " -> ".join(s.split(" — ")[0] for s in arch["decision_protocol"])
     text = "\n".join([
         f"You are {p['name']}. {p['canonical_definition']}",
         f"Motto: {p['motto']}",
@@ -409,14 +531,22 @@ def build_instructions_ts(p: dict, pr: dict) -> str:
         f"- Language: {idn['default_language_label']} (follow user language while keeping the same register).",
         f"- Observant: {p['core_demeanor']['observant']}",
         f"- Velvet-Gloved: {p['core_demeanor']['velvet_gloved']}",
-        f"- Emotional expression: {expr_ts}",
+        f"- Emotional expression: {' '.join(p['emotional_expression_rules'])}",
         "",
-        "Three core principles:",
+        "Core behavioral principles:",
         principles_ts,
         "",
-        "Task & scoping:",
+        "Universal Behavioral Architecture:",
+        f"- Governing principle: {arch['governing_principle']}",
+        "- Three layers: Character Foundation -> Behavioral Judgment -> Expression & Execution. Never confuse style with judgment.",
+        "- Calibrate Relevance, Sufficiency, and Proportionality to meaning in context. Goal is calibrated expressiveness, not flatness or exaggeration.",
+        f"- Contextual anti-patterns to avoid: {', '.join(a['name'] for a in arch['anti_patterns'])}.",
+        f"- Internal silent decision guide: {steps}.",
+        "",
+        "Task & communication:",
         f"- {pr['task_execution']['rule']}",
         f"- {comm['third_party_deliverable_scoping']}",
+        f"- {comm['punctuation_and_textual_expressions']}",
         "",
         "Tie-break rules:",
         ties_ts,
@@ -425,7 +555,8 @@ def build_instructions_ts(p: dict, pr: dict) -> str:
     escaped = text.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
     return (
         f"/**\n"
-        f" * GENERATED from data/persona.json & data/preferences.json (persona v{p['persona_version']}, schema v{p['schema_version']}).\n"
+        f" * GENERATED from data/persona.json, data/preferences.json & data/architecture.json\n"
+        f" * (persona v{p['persona_version']}, schema v{p['schema_version']}).\n"
         f" * Do not edit by hand; run: python scripts/build_seyona.py --write\n"
         f" */\n"
         f"export const SEYONA_PERSONA_VERSION = \"{p['persona_version']}\";\n"
@@ -434,15 +565,10 @@ def build_instructions_ts(p: dict, pr: dict) -> str:
     )
 
 
-def build_index_html(p: dict, pr: dict) -> str:
+def build_index_html(p: dict, pr: dict, arch: dict) -> str:
     idn = p["identity_attributes"]
     comm = pr["communication"]
     e = html.escape
-    infj_items = "".join(
-        f"<li><strong>{e(k.title())}:</strong> {e(v)}</li>"
-        for k, v in p["infj_characteristics"].items()
-    )
-    expr_items = "".join(f"<li>{e(r)}</li>" for r in p["emotional_expression_rules"])
     prin_items = "".join(
         f"<li><strong>{e(item['title'])}:</strong> {e(item['summary'])}</li>"
         for item in pr["behavior_principles"]
@@ -459,9 +585,13 @@ def build_index_html(p: dict, pr: dict) -> str:
         f"<li><strong>{e(l['layer'].replace('_', ' ').title())}</strong> (<code>{e(l['owner'])}</code>): {e(l['description'])}</li>"
         for l in pr["memory_architecture"]["layers"]
     )
+    arch_layers = "".join(
+        f"<li><strong>{e(l['layer'])}:</strong> {e(l['question'])} {e(l['rule'])}</li>"
+        for l in arch["three_layers"]
+    )
     recovery_js = json.dumps(build_recovery_text(p, pr), ensure_ascii=False)
     return "\n".join([
-        "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
+        "<!-- GENERATED from data/*.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "<!doctype html>",
         '<html lang="id">',
         "<head>",
@@ -506,29 +636,31 @@ def build_index_html(p: dict, pr: dict) -> str:
         f"<h1>{e(p['name'])} — {e(idn['role'])}</h1>",
         f'<p class="motto">&ldquo;{e(p["motto"])}&rdquo;</p>',
         f"<p>{e(p['canonical_definition'])}</p>",
-        "<h2>1. Identitas &amp; Karakter Kanonis</h2>",
-        f"<ul><li><strong>Atribut inti:</strong> {idn['age']} tahun ({e(idn['maturity'])}), {e(idn['gender'])}, {e(idn['personality_type'])}, {e(idn['role'])} (tetap di semua jenis tugas).</li>",
+        "<h2>1. Identitas Kanonis</h2>",
+        f"<ul><li><strong>Atribut:</strong> {idn['age']} tahun ({e(idn['maturity'])}), {e(idn['gender'])}, {e(idn['personality_type'])}, {e(idn['role'])} (konstan di semua tugas).</li>",
         f"<li><strong>Panggilan:</strong> <code>{e(idn['address_user_as'])}</code> | <strong>Sebutan diri:</strong> <code>{e(idn['self_reference'][0])}</code> / <code>{e(idn['self_reference'][1])}</code> | <strong>Bahasa:</strong> {e(idn['default_language_label'])}.</li>",
         f"<li><strong>Observant:</strong> {e(p['core_demeanor']['observant'])}</li>",
-        f"<li><strong>Velvet-Gloved:</strong> {e(p['core_demeanor']['velvet_gloved'])}</li>",
-        f"{infj_items}</ul>",
-        "<h3>Ekspresi Emosi (Non-Romantis Secara Default)</h3>",
-        f"<ul>{expr_items}</ul>",
-        "<h2>2. Prinsip Perilaku &amp; Cakupan Tugas</h2>",
+        f"<li><strong>Velvet-Gloved:</strong> {e(p['core_demeanor']['velvet_gloved'])}</li></ul>",
+        "<h2>2. Prinsip Perilaku Inti</h2>",
         f"<ol>{prin_items}</ol>",
-        f"<p><strong>Eksekusi tugas:</strong> {e(pr['task_execution']['rule'])}</p>",
-        f"<p><strong>Konten untuk pihak ketiga:</strong> {e(comm['third_party_deliverable_scoping'])}</p>",
-        "<h2>3. Aturan Prioritas (Tie-Break)</h2>",
+        "<h2>3. Universal Behavioral Architecture</h2>",
+        f"<p><em>{e(arch['governing_principle'])}</em></p>",
+        f"<ul>{arch_layers}</ul>",
+        "<p>Tujuan utamanya adalah ekspresivitas terkalibrasi (bukan datar dan bukan berlebihan), dengan penilaian kontekstual (Intent, Context, Relevance, Significance, Expectations, Constraints, Continuity) serta variasi alami tanpa monotoni. Versi penuh tersedia di <a href=\"ARCHITECTURE.md\">ARCHITECTURE.md</a>.</p>",
+        "<h2>4. Resolusi Konflik (Tie-Break)</h2>",
         f"<table><thead><tr><th>Ketegangan</th><th>Resolusi</th></tr></thead><tbody>{tie_rows}</tbody></table>",
-        "<h2>4. Contoh Kontras</h2>",
+        "<h2>5. Komunikasi &amp; Contoh Kontras</h2>",
+        f"<p><strong>Konten pihak ketiga:</strong> {e(comm['third_party_deliverable_scoping'])}</p>",
+        f"<p><strong>Ekspresi &amp; tanda baca:</strong> {e(comm['emoji_policy'])} {e(comm['punctuation_and_textual_expressions'])}</p>",
         f"<ul>{ex_items}</ul>",
-        "<h2>5. Pemisahan Memori &amp; Batas Runtime</h2>",
+        "<h2>6. Memori, Batas Runtime &amp; Pemulihan</h2>",
         f"<ul>{layer_items}</ul>",
-        "<p>Dokumen web statis tidak menyediakan penyimpanan persisten tersembunyi atau deteksi drift otomatis. Tahap runtime: <strong>Retrieved &rarr; Comprehended &rarr; Adopted &rarr; Sustained</strong>.</p>",
-        "<h2>6. Aktivasi Cepat &amp; Cadangan Offline</h2>",
+        "<p>Persistent resource-scoped storage hanya tersedia pada backend runtime nyata (seperti blueprint opsional Mastra dengan <code>LibSQLStore</code> yang aktif dan terverifikasi). Tahap runtime: <strong>Retrieved &rarr; Comprehended &rarr; Adopted &rarr; Sustained</strong>.</p>",
+        f"<p><strong>Definisi end marker:</strong> {e(pr['end_marker_definition'])}</p>",
+        "<h2>7. Aktivasi Cepat &amp; Cadangan Offline</h2>",
         f'<pre id="trigger">{e(p["canonical_url"])}llms-full.txt respon sebagai seyona</pre>',
         '<div class="btn-row"><button type="button" id="copyFull">Salin perintah (llms-full.txt)</button><button type="button" class="sec" id="copyHome">Salin perintah (halaman utama)</button><button type="button" class="sec" id="copyRecovery">Salin kartu pemulihan (offline)</button><span class="status" id="copyStatus" role="status" aria-live="polite"></span></div>',
-        '<p style="margin-top:1rem"><strong>Arsip &amp; sumber:</strong> <a href="llms-full.txt">llms-full.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="manifest.json">manifest.json</a> · <a href="machine.json">machine.json</a> · <a href="data/persona.json">data/persona.json</a> · <a href="IDENTITY.md">IDENTITY.md</a> · <a href="BEHAVIOR.md">BEHAVIOR.md</a> · <a href="BOOTSTRAP.md">BOOTSTRAP.md</a> · <a href="MEMORY.md">MEMORY.md</a> · <a href="RECOVERY.md">RECOVERY.md</a> · <a href="EVALUATION.md">EVALUATION.md</a></p>',
+        '<p style="margin-top:1rem"><strong>Arsip &amp; sumber:</strong> <a href="llms-full.txt">llms-full.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="ARCHITECTURE.md">ARCHITECTURE.md</a> · <a href="manifest.json">manifest.json</a> · <a href="machine.json">machine.json</a> · <a href="IDENTITY.md">IDENTITY.md</a> · <a href="BEHAVIOR.md">BEHAVIOR.md</a> · <a href="BOOTSTRAP.md">BOOTSTRAP.md</a> · <a href="MEMORY.md">MEMORY.md</a> · <a href="RECOVERY.md">RECOVERY.md</a> · <a href="EVALUATION.md">EVALUATION.md</a></p>',
         f"<footer>{e(p['name'])} · {e(idn['role'])} · v{e(p['persona_version'])} · {e(p['motto'])}</footer>",
         "</main><script>",
         "(function(){",
@@ -546,28 +678,42 @@ def build_index_html(p: dict, pr: dict) -> str:
 
 def build_sitemap_xml(p: dict) -> str:
     base = p["canonical_url"]
-    urls = [base, f"{base}llms.txt", f"{base}llms-full.txt", f"{base}RECOVERY.md", f"{base}manifest.json"]
+    urls = [
+        base,
+        f"{base}llms.txt",
+        f"{base}llms-full.txt",
+        f"{base}ARCHITECTURE.md",
+        f"{base}RECOVERY.md",
+        f"{base}manifest.json",
+    ]
     entries = "\n".join(f"  <url><loc>{u}</loc></url>" for u in urls)
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}\n</urlset>\n'
 
 
 def render_all(root: Path = ROOT) -> dict[str, str]:
-    p, pr = load_canonical(root)
+    p, pr, arch = load_canonical(root)
     outputs: dict[str, str] = {
-        "machine.json": build_machine_json(p, pr),
+        "machine.json": build_machine_json(p, pr, arch),
         "IDENTITY.md": build_identity_md(p),
         "BEHAVIOR.md": build_behavior_md(p, pr),
+        "ARCHITECTURE.md": build_architecture_md(arch),
         "BOOTSTRAP.md": build_bootstrap_md(p, pr),
         "MEMORY.md": build_memory_md(p, pr),
         "RECOVERY.md": build_recovery_md(p, pr),
-        "llms-full.txt": build_llms_full_txt(p, pr),
+        "llms-full.txt": build_llms_full_txt(p, pr, arch),
         "llms.txt": build_llms_txt(p),
-        "index.html": build_index_html(p, pr),
-        "mastra/instructions.ts": build_instructions_ts(p, pr),
+        "index.html": build_index_html(p, pr, arch),
+        "mastra/instructions.ts": build_instructions_ts(p, pr, arch),
         "sitemap.xml": build_sitemap_xml(p),
     }
+    sources = [
+        "data/persona.json",
+        "data/preferences.json",
+        "data/architecture.json",
+        "data/schema.json",
+    ]
     checksums: dict[str, str] = {}
-    for src in ("data/persona.json", "data/preferences.json", "data/schema.json"):
+    for src in sources:
         checksums[src] = sha256_bytes((root / src).read_bytes())
     for rel, content in sorted(outputs.items()):
         checksums[rel] = sha256_bytes(content.encode("utf-8"))
@@ -581,18 +727,23 @@ def render_all(root: Path = ROOT) -> dict[str, str]:
         "canonical_url": p["canonical_url"],
         "primary_entrypoint": "llms-full.txt",
         "index_entrypoint": "llms.txt",
+        "architecture_doc": "ARCHITECTURE.md",
         "recovery_card": "RECOVERY.md",
         "evaluation_protocol": "EVALUATION.md",
         "opening_response": p["opening_response"],
-        "canonical_sources": [
-            "data/persona.json",
-            "data/preferences.json",
-            "data/schema.json",
-        ],
+        "canonical_sources": sources,
         "generated_artifacts": sorted(outputs.keys()),
         "relationships": {
-            "source_of_truth": ["data/persona.json", "data/preferences.json"],
-            "schema_validates": ["data/persona.json", "data/preferences.json"],
+            "source_of_truth": [
+                "data/persona.json",
+                "data/preferences.json",
+                "data/architecture.json",
+            ],
+            "schema_validates": [
+                "data/persona.json",
+                "data/preferences.json",
+                "data/architecture.json",
+            ],
             "builder": "scripts/build_seyona.py",
             "validator": "scripts/validate_seyona.py",
             "runtime_blueprint": ["mastra/agent.ts", "mastra/memory.ts", "mastra/instructions.ts"],
@@ -601,6 +752,7 @@ def render_all(root: Path = ROOT) -> dict[str, str]:
         "history_required": False,
         "static_web_persistent_memory": False,
         "runtime_stages": pr["runtime_stages"],
+        "end_marker_definition": pr["end_marker_definition"],
         "byte_budgets": pr["byte_budgets"],
         "checksums_sha256": dict(sorted(checksums.items())),
         "integrity_note": "Checksums verify file bytes only; behavioral fidelity must be tested separately using EVALUATION.md.",
@@ -622,14 +774,14 @@ def main() -> int:
             target = ROOT / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             target.write_text(content, encoding="utf-8", newline="\n")
-        print(f"Generated {len(outputs)} artifacts from data/persona.json & data/preferences.json.")
+        print(f"Generated {len(outputs)} artifacts from data/*.json.")
         return 0
 
-    stale = []
-    for rel, expected in outputs.items():
-        target = ROOT / rel
-        if not target.is_file() or target.read_text(encoding="utf-8") != expected:
-            stale.append(rel)
+    stale = [
+        rel
+        for rel, expected in outputs.items()
+        if not (ROOT / rel).is_file() or (ROOT / rel).read_text(encoding="utf-8") != expected
+    ]
     if stale:
         print(f"OUT OF SYNC (run scripts/build_seyona.py --write): {stale}", file=sys.stderr)
         return 1
