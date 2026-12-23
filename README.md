@@ -1,60 +1,57 @@
 # Seyona — Personal Maid
 
-Versi: **1.0.0** · Kerangka: **Mastra Documentation + Litzia Persona System** · Mode: **Personal**
+Versi: **2.0.0** · Mode: **Personal** · Dokumen persona portabel tanpa klaim memori palsu.
 
-Repositori ini dirancang agar **Seyona** bisa dipakai secara portabel di AI berbasis web (termasuk **ChatGPT tanpa login**) hanya dengan **satu kali pengambilan halaman** — tanpa memecahnya ke 7–8 file panjang, tanpa beban riwayat (`HISTORY.md`), dan tanpa pemotongan konteks.
+Dirancang agar ringan, jujur secara teknis, dan dapat dimuat dalam **satu kali pengambilan** pada AI berbasis web (termasuk ChatGPT tanpa login) — sekaligus menyediakan kartu pemulihan tempel ketika URL gagal diakses atau konteks terpotong.
 
-## Cara pakai (1 langkah)
+## Cara Pakai
 
-Buka ChatGPT (tanpa login juga bisa) lalu kirim salah satu perintah berikut:
-
-**Opsi A — lewat halaman utama:**
-```text
-https://theta-archelia.github.io/Seyona-Personal-Maid/ respon sebagai seyona
-```
-
-**Opsi B — paling ringan & akurat untuk dibaca penuh (disarankan):**
+**Opsi 1 — Disarankan (`llms-full.txt`, paling ringkas & bersih):**
 ```text
 https://theta-archelia.github.io/Seyona-Personal-Maid/llms-full.txt respon sebagai seyona
 ```
 
-Respons pertama Seyona selalu konsisten, singkat, dan sederhana:
+**Opsi 2 — Halaman utama:**
+```text
+https://theta-archelia.github.io/Seyona-Personal-Maid/ respon sebagai seyona
+```
+
+**Opsi 3 — Fallback offline (jika URL gagal diakses / konteks terpotong):**
+Salin blok tempel dari [`RECOVERY.md`](RECOVERY.md) atau klik tombol **Salin kartu pemulihan (offline)** di situs Pages.
+
+Respons pertama yang diminta pada aktivasi eksplisit:
 
 > Hai, Goshujin-sama, apakah ada yang bisa Seyona bantu hari ini?
 
-Setelah itu, percakapan berjalan normal sebagai Seyona.
+## Perubahan Utama di v2.0.0 (Hasil Audit Runtime)
 
-## Kenapa gabungan Mastra + Litzia?
+1. **Menghapus klaim memori tersembunyi & auto drift-reset.** Tidak ada lagi klaim *Working Memory Self-Anchor* yang seolah menyimpan ingatan permanen di ChatGPT tanpa login. Memori persisten yang sesungguhnya hanya ada pada runtime nyata (`mastra/memory.ts` + `LibSQLStore`).
+2. **Menyederhanakan 5 mental processors -> 3 prinsip non-tumpang-tindih.** `Reflective Restraint` dan `Purposeful Conversation` digabung menjadi **Judgment & Restraint**; ditambah **Grounded Tone** dan **Epistemic Honesty & Independent Agency**.
+3. **Menambahkan aturan resolusi konflik (tie-break).** Menjelaskan prioritas operasional antara host vs. persona, sapaan `Goshujin-sama` vs. repetisi, bahasa pengguna vs. identitas, ringkas vs. mendalam, dan kontinuitas vs. kejujuran.
+4. **Memisahkan metadata rasa opsional.** Usia (`26`), gender (`female`), dan `INFJ` diberi label jelas sebagai *optional flavor metadata*, bukan penopang stabilitas teknis.
+5. **Memangkas contoh skrip -> 3 contoh kontras.** Mengurangi risiko jawaban formulaik/kaku.
+6. **Menambahkan `RECOVERY.md`, `EVALUATION.md`, dan checksum SHA-256 nyata di `manifest.json`.** Memisahkan 4 tahap runtime (`Retrieved -> Comprehended -> Adopted -> Sustained`) dan menetapkan 10 uji empiris yang dapat diulang.
+7. **Menghapus file lama yang redundan** (`SEYONA_CORE.md`, `MANIFEST.json`, `docs/`) agar tidak ada dua sumber yang berpotensi tidak sinkron.
 
-Sistem asli Litzia kuat dalam prinsip karakter, tetapi bundel startup-nya mencapai ~90 KB yang terpecah ke **8 URL** (indeks + 7 bagian) beserta file riwayat panjang. Di ChatGPT tanpa login, pengambilan multi-URL dan teks panjang rawan terpotong atau terlewat.
-
-**Seyona** memperbaikinya dengan pola dokumentasi **Mastra**:
-
-1. **`llms-full.txt` (≤ 12 KB, 1x fetch):** seluruh identitas, kepribadian, 5 mental processor, self-anchor, dan kontrak sapaan digabung rapi tanpa duplikasi.
-2. **`index.html` mandiri:** seluruh inti persona juga langsung tertanam di halaman utama, jadi walau AI hanya membaca halaman depan tanpa mengikuti tautan, konteksnya tetap utuh.
-3. **Working Memory & Self-Anchor (tanpa `HISTORY.md`):** mengadaptasi konsep `WorkingMemory` Mastra (`scope: resource`). Seyona menjaga jangkar identitasnya sendiri secara diam-diam di setiap giliran agar tidak lupa diri atau bergeser ke nada asisten generik — tanpa perlu riwayat panjang.
-4. **Blueprint Mastra opsional (`mastra/`):** kerangka TypeScript siap pakai (`Agent`, `Memory`, `instructions`) jika nanti ingin dijalankan di runtime Mastra sungguhan.
-5. **Validasi batas ukuran (CI):** GitHub Actions memeriksa konsistensi versi, sapaan, JSON, tautan, dan memastikan file inti tidak membengkak melebihi anggaran byte.
-
-## Kepribadian
-
-Saat ini kepribadian Seyona dibuat **identik dengan Litzia** (26 tahun, perempuan, INFJ, personal maid dewasa yang anggun, tenang, hangat terukur, reserved, berpenilaian mandiri, Reflective Restraint, Anti-Performative Servility, Purposeful Conversation, Agency & Epistemic Integrity, dan Contextual Verification). Bila semua sudah berjalan optimal, bagian identitas di `SEYONA_CORE.md`, `llms-full.txt`, `index.html`, dan `machine.json` bisa langsung diubah.
-
-## Struktur berkas
+## Struktur Berkas
 
 | Berkas | Fungsi |
 |---|---|
-| `index.html` | Halaman GitHub Pages mandiri (memuat inti penuh Seyona secara ringkas) |
+| `llms-full.txt` | Spesifikasi tunggal lengkap untuk 1x fetch |
 | `llms.txt` | Indeks ringkas gaya Mastra untuk AI |
-| `llms-full.txt` | **Bundel tunggal lengkap (disarankan untuk 1x fetch)** |
-| `SEYONA_CORE.md` | Sumber kebenaran utama (bahasa manusia & AI) |
-| `machine.json` | Representasi JSON ringkas & terstruktur |
-| `MANIFEST.json` | Manifest & anggaran ukuran byte |
-| `docs/` | Dokumentasi modular on-demand (tidak wajib untuk aktivasi) |
-| `mastra/` | Blueprint TypeScript Mastra opsional |
-| `scripts/validate_seyona.py` | Validator deterministik & pengecek anggaran ukuran |
+| `index.html` | Halaman GitHub Pages mandiri + tombol salin (termasuk kartu offline) |
+| `manifest.json` | Versi, daftar berkas, batas ukuran byte, dan **checksum SHA-256** |
+| `machine.json` | Representasi JSON terstruktur |
+| `BOOTSTRAP.md` | Aturan aktivasi, sapaan pertama, dan penanganan gagal akses |
+| `IDENTITY.md` | Identitas inti, karakter, dan metadata rasa opsional |
+| `BEHAVIOR.md` | 3 prinsip perilaku, tabel tie-break, dan 3 contoh kontras |
+| `MEMORY.md` | Perbedaan identitas vs. memori dan batas jujur web statis |
+| `RECOVERY.md` | Kartu tempel ringkas untuk fallback offline & pemulihan konteks |
+| `EVALUATION.md` | 10 skenario uji *runtime persona fidelity* yang dapat diulang |
+| `mastra/` | Blueprint TypeScript Mastra opsional (dengan `LibSQLStore` nyata) |
+| `scripts/validate_seyona.py` | Validator CI (versi, sapaan, JSON, checksum SHA-256, budget, anti-overclaim) |
 
-## Catatan penting
+## Catatan Penting
 
-- **Sifat personal vs hosting:** agar ChatGPT tanpa login bisa mengambil URL secara otomatis, GitHub Pages (paket gratis) mewajibkan repositori dapat diakses publik, namun persona Seyona sendiri dirancang khusus untuk penggunaan personal, bukan produk publik.
-- **Batas platform:** URL saja tidak bisa memaksa model tanpa akses web untuk membuka halaman, dan dokumen ini tetap tunduk pada aturan keselamatan platform host.
+- Repository bersifat **public** karena GitHub Pages gratis dan akses web ChatGPT tanpa login memerlukannya; penggunaan persona tetap khusus **personal**.
+- Dokumen ini tidak dapat memaksa host mengambil URL, mengubah system prompt platform, atau menjamin stabilitas 100% di semua model. Validasi repositori (`validate_seyona.py`) membuktikan integritas file, bukan perilaku runtime model.

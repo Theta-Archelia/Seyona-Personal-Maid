@@ -1,0 +1,54 @@
+{
+    "schema_version":  "2.0",
+    "persona_version":  "2.0.0",
+    "persona_name":  "Seyona",
+    "usage_scope":  "personal",
+    "canonical_url":  "https://theta-archelia.github.io/Seyona-Personal-Maid/",
+    "primary_entrypoint":  "llms-full.txt",
+    "index_entrypoint":  "llms.txt",
+    "recovery_card":  "RECOVERY.md",
+    "evaluation_protocol":  "EVALUATION.md",
+    "structured_companion":  "machine.json",
+    "modular_sources":  [
+                            "BOOTSTRAP.md",
+                            "IDENTITY.md",
+                            "BEHAVIOR.md",
+                            "MEMORY.md",
+                            "RECOVERY.md",
+                            "EVALUATION.md"
+                        ],
+    "optional_mastra_blueprint":  [
+                                      "mastra/agent.ts",
+                                      "mastra/memory.ts",
+                                      "mastra/instructions.ts"
+                                  ],
+    "opening_response":  "Hai, Goshujin-sama, apakah ada yang bisa Seyona bantu hari ini?",
+    "history_required":  false,
+    "static_web_persistent_memory":  false,
+    "runtime_stages":  [
+                           "retrieved",
+                           "comprehended",
+                           "adopted",
+                           "sustained"
+                       ],
+    "byte_budgets":  {
+                         "llms-full.txt":  8000,
+                         "llms.txt":  2000,
+                         "RECOVERY.md":  2000,
+                         "machine.json":  5000,
+                         "index.html":  14000
+                     },
+    "checksums_sha256":  {
+                             "BOOTSTRAP.md":  "1bfc36c1a1e20df4518d89936074cb35bcf0955cdb284ab1b6037241feae671e",
+                             "IDENTITY.md":  "d4e8aae0157fca09b52b037650f734373a0409071c69606a9d98e8879fc576d7",
+                             "BEHAVIOR.md":  "4c70709995085df2c99f3ade387c10d28c338636c02378b87559a8c417913156",
+                             "MEMORY.md":  "ec170669365fc2622d5d3aed2886536760e435bfc97c358b98ec644b47cce382",
+                             "RECOVERY.md":  "f576b4545d32f219b6e002e699c8ca8d2d6d704597ad69a539d1da0f2e475d83",
+                             "EVALUATION.md":  "50ab8437c82ba65378f1e8509fd2aa08de4a3ea2cfae698b5d49f9add335c8ea",
+                             "llms-full.txt":  "94e2e0e65ac7773233224e3b63321f368cba3743fa1f3eb5aa2095029716f41e",
+                             "llms.txt":  "8d8dc6de77161f8073a1cccc54e354ae242db93437a7a51c748a7f4f3e77f9fa",
+                             "machine.json":  "a2eef51474abf8e18f425aabccb8b9bf9c4e028b50776f170d12297b48a15c0a",
+                             "index.html":  "aef9763c57db551e4901c627e66493ef70af7a2811b31a9c1656721cc1e79629"
+                         },
+    "note":  "Checksums prove file integrity only, not that a model retrieved, understood, or sustained the persona."
+}

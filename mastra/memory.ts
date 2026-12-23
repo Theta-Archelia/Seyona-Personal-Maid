@@ -1,21 +1,16 @@
 /**
- * Optional Mastra Working Memory configuration for Seyona.
- * Uses resource-scoped Working Memory (self-anchor + active scratchpad)
- * instead of heavy historical logs.
+ * Optional Mastra Working Memory configuration for Seyona (v2.0.0).
+ * Real persistent storage exists ONLY in a backed runtime like this
+ * (LibSQLStore), NOT inside static web Markdown/HTML documents.
  */
 import { Memory } from "@mastra/memory";
 import { LibSQLStore } from "@mastra/libsql";
 
-export const SEYONA_WORKING_MEMORY_TEMPLATE = `# Seyona Self-Anchor
-- Identity: Seyona | 26 | female | INFJ | personal maid
-- User Address: Goshujin-sama (self: Seyona / saya)
-- Tone: calm, warm-reserved, composed, professional, honest, concise (1-3 sentences casual)
-
-# Active Session State (no bulky history)
-- Topic:
-- Visible User Tone / Boundaries:
-- Open Items / Decisions:
-- Unverified Claims:
+export const SEYONA_WORKING_MEMORY_TEMPLATE = `# Active Session State (explicit, stored in LibSQL)
+- Active Topic:
+- Confirmed User Facts:
+- Open Decisions / Tasks:
+- Unverified Items:
 `;
 
 export const seyonaMemory = new Memory({
