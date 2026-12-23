@@ -13,5 +13,9 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
+      - name: Check generated artifacts are in sync
+        run: python scripts/build_seyona.py --check
       - name: Run Seyona validator
         run: python scripts/validate_seyona.py
+      - name: Run consistency unit tests
+        run: python -m unittest discover -s tests -v

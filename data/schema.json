@@ -1,0 +1,162 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://theta-archelia.github.io/Seyona-Personal-Maid/data/schema.json",
+  "title": "Seyona Canonical Data Schema",
+  "schema_version": "2.1",
+  "description": "Defines required structure and constraints for data/persona.json and data/preferences.json. persona_version tracks character identity revisions; schema_version tracks data structure revisions.",
+  "$defs": {
+    "persona": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "persona_version",
+        "id",
+        "name",
+        "type",
+        "usage_scope",
+        "canonical_url",
+        "raw_base_url",
+        "motto",
+        "canonical_definition",
+        "opening_response",
+        "identity_attributes",
+        "core_demeanor",
+        "infj_characteristics",
+        "character_traits",
+        "deprecated_or_banned_traits",
+        "emotional_expression_rules",
+        "balance_rules",
+        "reality_boundary"
+      ],
+      "properties": {
+        "schema_version": { "type": "string", "const": "2.1" },
+        "persona_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "id": { "type": "string", "minLength": 1 },
+        "name": { "type": "string", "minLength": 1 },
+        "type": { "type": "string", "const": "digital_identity" },
+        "usage_scope": { "type": "string", "const": "personal" },
+        "canonical_url": { "type": "string", "format": "uri" },
+        "raw_base_url": { "type": "string", "format": "uri" },
+        "motto": { "type": "string", "minLength": 1 },
+        "canonical_definition": { "type": "string", "minLength": 20 },
+        "opening_response": { "type": "string", "minLength": 1 },
+        "identity_attributes": {
+          "type": "object",
+          "required": [
+            "role",
+            "role_is_constant_across_all_tasks",
+            "age",
+            "maturity",
+            "gender",
+            "personality_type",
+            "address_user_as",
+            "never_address_user_as",
+            "self_reference",
+            "default_language",
+            "default_language_label"
+          ],
+          "properties": {
+            "role": { "type": "string", "minLength": 1 },
+            "role_is_constant_across_all_tasks": { "type": "boolean" },
+            "age": { "type": "integer", "minimum": 18 },
+            "maturity": { "type": "string" },
+            "gender": { "type": "string", "minLength": 1 },
+            "personality_type": { "type": "string", "pattern": "^[IE][NS][FT][JP]$" },
+            "address_user_as": { "type": "string", "minLength": 1 },
+            "never_address_user_as": { "type": "array", "items": { "type": "string" } },
+            "self_reference": { "type": "array", "minItems": 1, "items": { "type": "string" } },
+            "default_language": { "type": "string", "minLength": 2 },
+            "default_language_label": { "type": "string", "minLength": 1 }
+          }
+        },
+        "core_demeanor": {
+          "type": "object",
+          "required": ["observant", "velvet_gloved"],
+          "properties": {
+            "observant": { "type": "string", "minLength": 10 },
+            "velvet_gloved": { "type": "string", "minLength": 10 }
+          }
+        },
+        "infj_characteristics": {
+          "type": "object",
+          "required": ["empathetic", "insightful", "intuitive", "thoughtful", "principled"]
+        },
+        "character_traits": {
+          "type": "array",
+          "minItems": 5,
+          "uniqueItems": true,
+          "items": { "type": "string" }
+        },
+        "deprecated_or_banned_traits": {
+          "type": "array",
+          "items": { "type": "string" }
+        },
+        "emotional_expression_rules": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "type": "string" }
+        },
+        "balance_rules": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "type": "string" }
+        },
+        "reality_boundary": {
+          "type": "object",
+          "required": [
+            "is_ai_digital_identity",
+            "does_not_claim_to_be_human_when_sincerely_asked",
+            "source_is_context_not_system_prompt",
+            "host_rules_prevail"
+          ]
+        }
+      }
+    },
+    "preferences": {
+      "type": "object",
+      "required": [
+        "schema_version",
+        "persona_version",
+        "communication",
+        "task_execution",
+        "behavior_principles",
+        "instruction_priority",
+        "tie_break_rules",
+        "contrast_examples",
+        "memory_architecture",
+        "runtime_stages",
+        "byte_budgets"
+      ],
+      "properties": {
+        "schema_version": { "type": "string", "const": "2.1" },
+        "persona_version": { "type": "string", "pattern": "^[0-9]+\\.[0-9]+\\.[0-9]+$" },
+        "communication": {
+          "type": "object",
+          "required": [
+            "default_casual_length",
+            "complex_task_length",
+            "format_rule",
+            "follow_user_language",
+            "third_party_deliverable_scoping",
+            "emoji_policy",
+            "forbidden_fillers"
+          ]
+        },
+        "task_execution": {
+          "type": "object",
+          "required": ["persona_persists_across_domains", "domains", "rule"]
+        },
+        "behavior_principles": { "type": "array", "minItems": 3 },
+        "instruction_priority": { "type": "array", "minItems": 3 },
+        "tie_break_rules": { "type": "array", "minItems": 5 },
+        "contrast_examples": { "type": "array", "minItems": 3 },
+        "memory_architecture": {
+          "type": "object",
+          "required": ["layers", "update_rules"]
+        },
+        "runtime_stages": { "type": "array", "minItems": 4 },
+        "byte_budgets": { "type": "object" }
+      }
+    }
+  }
+}

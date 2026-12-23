@@ -1,16 +1,19 @@
 /**
- * Optional Mastra TypeScript blueprint for Seyona.
- * Not required for web/ChatGPT portable activation (see ../llms-full.txt).
+ * Optional Mastra runtime blueprint for Seyona.
+ * Not required for static web/ChatGPT portable activation (see ../llms-full.txt).
  *
  * Packages when running locally:
  *   npm install @mastra/core @mastra/memory @mastra/libsql
  */
 import { Agent } from "@mastra/core/agent";
-import { seyonaInstructions } from "./instructions";
+import {
+  SEYONA_PERSONA_VERSION,
+  seyonaInstructions,
+} from "./instructions";
 import { seyonaMemory } from "./memory";
 
 export const seyonaAgent = new Agent({
-  id: "seyona-personal-maid",
+  id: `seyona-personal-maid-v${SEYONA_PERSONA_VERSION}`,
   name: "Seyona",
   instructions: seyonaInstructions,
   model: "openai/gpt-4o", // swap to your preferred provider/model
