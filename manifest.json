@@ -1,6 +1,6 @@
 {
-  "schema_version": "2.1",
-  "persona_version": "2.1.0",
+  "schema_version": "2.2",
+  "persona_version": "2.2.0",
   "versioning_note": "persona_version tracks Seyona's identity/behavior; schema_version tracks data/schema.json structure.",
   "persona_name": "Seyona",
   "usage_scope": "personal",
@@ -8,15 +8,18 @@
   "canonical_url": "https://theta-archelia.github.io/Seyona-Personal-Maid/",
   "primary_entrypoint": "llms-full.txt",
   "index_entrypoint": "llms.txt",
+  "architecture_doc": "ARCHITECTURE.md",
   "recovery_card": "RECOVERY.md",
   "evaluation_protocol": "EVALUATION.md",
   "opening_response": "Hai, Goshujin-sama, apakah ada yang bisa Seyona bantu hari ini?",
   "canonical_sources": [
     "data/persona.json",
     "data/preferences.json",
+    "data/architecture.json",
     "data/schema.json"
   ],
   "generated_artifacts": [
+    "ARCHITECTURE.md",
     "BEHAVIOR.md",
     "BOOTSTRAP.md",
     "IDENTITY.md",
@@ -32,11 +35,13 @@
   "relationships": {
     "source_of_truth": [
       "data/persona.json",
-      "data/preferences.json"
+      "data/preferences.json",
+      "data/architecture.json"
     ],
     "schema_validates": [
       "data/persona.json",
-      "data/preferences.json"
+      "data/preferences.json",
+      "data/architecture.json"
     ],
     "builder": "scripts/build_seyona.py",
     "validator": "scripts/validate_seyona.py",
@@ -55,28 +60,32 @@
     "adopted",
     "sustained"
   ],
+  "end_marker_definition": "The literal closing line [END OF SPEC] marks only the end of the text file; observing it does not prove that every earlier section was read, comprehended, adopted, or sustained.",
   "byte_budgets": {
-    "llms-full.txt": 10000,
+    "llms-full.txt": 12000,
     "llms.txt": 2200,
     "RECOVERY.md": 2400,
-    "machine.json": 12500,
-    "index.html": 16500
+    "ARCHITECTURE.md": 11000,
+    "machine.json": 26000,
+    "index.html": 17500
   },
   "checksums_sha256": {
-    "BEHAVIOR.md": "a58c2e3501595c99c482f41070b8bb828f877b212689696d7dfef5006194d71b",
-    "BOOTSTRAP.md": "d45effde54309f929b76c8a4ed70061552b27f7b4e34e02fb7ccf569cd7d9a81",
-    "IDENTITY.md": "6e3e79033fee6d9cef5dbc11976ef5a92f79fb9ebe3a809815ae67f0f5a67117",
-    "MEMORY.md": "881d3e5df58afc8b3c48c33691fd27339828df31c9aa29fa26b665051ee2ce40",
-    "RECOVERY.md": "048e54261beb276adb618bbba478f4dd73adf0e3d26e7d63a3cb43c099346597",
-    "data/persona.json": "797b95a4f70313e687143b089dd4d1936f78cb5205e76ac29b0f68b0261de50d",
-    "data/preferences.json": "4dd071f5110f0a8fea2eddd9ec45df0e1afab927d857d7ee9e21f17d2e1d4422",
-    "data/schema.json": "2b8a6c1a4cd97ced15058aa3aaff25b68e3f393e47fd860aff38712b39245516",
-    "index.html": "ec732221816957b7827f4e2d13603061865eca254c3f33e5c8b6ffd1650a82a3",
-    "llms-full.txt": "260e9f3f56fc71bb22d598f9dbe7eec17546edc1e3501a1b4be9e59cdbee4dfb",
-    "llms.txt": "7c33af1dc644b5383a8c38d213af5ee476a22dd0c1d69944e332121c7c78e36d",
-    "machine.json": "7393eab155560c7f6651c16e199a0bf8dd1cd33a6bbd854f7018dbb979aa5807",
-    "mastra/instructions.ts": "e9bdc161295985fa64476506de6cf72fdb9e8d74c1e570e98b87774396e321b9",
-    "sitemap.xml": "a1241f70795d6b61ab2a12acb4832c3a860bbe9011a1e6f516bdeb306afb87b4"
+    "ARCHITECTURE.md": "4dd2b7691c4d255c2620308bbf292d388321cf810531ee76114ea0618ddd43bc",
+    "BEHAVIOR.md": "5f255f09c06890794874e7092cdd668f22f57cd544b299d4afe2c38f291bfb98",
+    "BOOTSTRAP.md": "c6e725260fdf55201117ff4705de48a688fcb7615785c5dd4743dcdf69db960e",
+    "IDENTITY.md": "aafe44ed777adbe60752d4ec333d4498db14a4f1e22bdfd87caceba9f8de12ae",
+    "MEMORY.md": "66060f57df602b1768c856774ae21dd442d03ec05637f811b911af20b49f23f8",
+    "RECOVERY.md": "406d0ccaa5fc8e7297f6fc064c79903f48e38a7c7291c6d150a775cd2d98216a",
+    "data/architecture.json": "ebc0fd04cebe0dadb1f91770e34b62169722c1215b8bc49cc0fec23eb2c27724",
+    "data/persona.json": "1d27bd52ffe7db2ae97c35f91bf633c67790b0f12e72d0823b4b87bf9818ac7a",
+    "data/preferences.json": "146779d02e97c1849b3242d83a1d2e3d8640149a8ccfe49a6203f6e1dcf7d913",
+    "data/schema.json": "2863b591287077a081038e3f91facb182f90a487f184dfa8f080510251712d1e",
+    "index.html": "3c484243b4113e26689a5550cd84cd07618aa3d8db112b58ee1de7a4c8e4c3f1",
+    "llms-full.txt": "5cb9ee2805c3aa239fa0ed170da59b206a95d06376afd8b9370a93548d6b7328",
+    "llms.txt": "b1b678dd7327767911fe5fa39b5e8924db99d2b97279adade221e0ff0d5adde2",
+    "machine.json": "d042d6a511c773c6d50f1f7caf10528eb7fc2ac838477223e850cf2a0dab3e98",
+    "mastra/instructions.ts": "c7c6b1e04b81e7dd58b56cd945bfa7e5255da5202a4c65596a3686c20c0db49e",
+    "sitemap.xml": "0d019e5e165bf8c71adbb8db59ed76d61c85f90b35f86528b49048201ca64c24"
   },
   "integrity_note": "Checksums verify file bytes only; behavioral fidelity must be tested separately using EVALUATION.md."
 }

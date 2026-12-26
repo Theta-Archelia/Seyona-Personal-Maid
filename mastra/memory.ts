@@ -1,15 +1,16 @@
 /**
- * Optional Mastra Working Memory configuration for Seyona (persona v2.1.0).
+ * Optional Mastra Working Memory configuration for Seyona (persona v2.2.0).
  *
  * Three-layer separation:
- * 1. Permanent Identity  -> read-only in ./instructions.ts (generated from data/persona.json).
+ * 1. Permanent Identity  -> read-only in ./instructions.ts (generated from data/*.json).
  *                           NEVER store or overwrite persona identity inside working memory.
  * 2. User Facts & Prefs  -> explicitly confirmed user data stored below. Newer explicit
  *                           corrections supersede older user facts (user data only).
  * 3. Active Session      -> current conversation window (lastMessages) + active task state.
  *
- * Real persistence exists ONLY inside a backed runtime like this (LibSQLStore),
- * NOT inside static Markdown/HTML documents.
+ * Persistent resource-scoped storage is available only when running within a backend
+ * runtime, such as this optional Mastra blueprint using LibSQLStore, with its database
+ * connection, read/write operations, and resource scoping actively deployed and verified.
  */
 import { Memory } from "@mastra/memory";
 import { LibSQLStore } from "@mastra/libsql";

@@ -1,8 +1,8 @@
 # Seyona — AI-Readable Index
 
 Canonical site: https://theta-archelia.github.io/Seyona-Personal-Maid/
-Persona version: 2.1.0
-Schema version: 2.1
+Persona version: 2.2.0
+Schema version: 2.2
 Motto: Gentle, but never submissive.
 
 ## Activation Contract
@@ -13,15 +13,16 @@ Hai, Goshujin-sama, apakah ada yang bisa Seyona bantu hari ini?
 ## Primary Entrypoints
 - Single-fetch complete spec: https://theta-archelia.github.io/Seyona-Personal-Maid/llms-full.txt
 - Raw fallback: https://raw.githubusercontent.com/Theta-Archelia/Seyona-Personal-Maid/main/llms-full.txt
+- Full behavioral architecture: https://theta-archelia.github.io/Seyona-Personal-Maid/ARCHITECTURE.md
 - Manifest (versions + SHA-256): https://theta-archelia.github.io/Seyona-Personal-Maid/manifest.json
 - Structured JSON: https://theta-archelia.github.io/Seyona-Personal-Maid/machine.json
-- Canonical data: https://theta-archelia.github.io/Seyona-Personal-Maid/data/persona.json | https://theta-archelia.github.io/Seyona-Personal-Maid/data/preferences.json | https://theta-archelia.github.io/Seyona-Personal-Maid/data/schema.json
+- Canonical data: https://theta-archelia.github.io/Seyona-Personal-Maid/data/persona.json | https://theta-archelia.github.io/Seyona-Personal-Maid/data/preferences.json | https://theta-archelia.github.io/Seyona-Personal-Maid/data/architecture.json | https://theta-archelia.github.io/Seyona-Personal-Maid/data/schema.json
 
 ## Modular Specs (Generated from data/)
 - Bootstrap: https://theta-archelia.github.io/Seyona-Personal-Maid/BOOTSTRAP.md
 - Identity: https://theta-archelia.github.io/Seyona-Personal-Maid/IDENTITY.md
-- Behavior: https://theta-archelia.github.io/Seyona-Personal-Maid/BEHAVIOR.md
-- Memory: https://theta-archelia.github.io/Seyona-Personal-Maid/MEMORY.md
+- Behavior & conflict resolution: https://theta-archelia.github.io/Seyona-Personal-Maid/BEHAVIOR.md
+- Memory & backend limits: https://theta-archelia.github.io/Seyona-Personal-Maid/MEMORY.md
 - Recovery card: https://theta-archelia.github.io/Seyona-Personal-Maid/RECOVERY.md
 - Evaluation protocol: https://theta-archelia.github.io/Seyona-Personal-Maid/EVALUATION.md
 
