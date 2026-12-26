@@ -2,11 +2,109 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://theta-archelia.github.io/Seyona-Personal-Maid/data/schema.json",
   "title": "Seyona Canonical Data Schema",
-  "schema_version": "2.2",
-  "description": "Defines required structure and constraints for data/persona.json, data/preferences.json, and data/architecture.json. persona_version tracks character revisions; schema_version tracks data structure revisions.",
+  "schema_version": "2.3",
+  "description": "Strict Draft 2020-12 validation contract for canonical source-of-truth files (data/persona.json, data/preferences.json, data/architecture.json) and generated companion JSON (machine.json, manifest.json). This file is a validator contract, NOT a source of persona identity.",
   "$defs": {
+    "nonEmptyString": {
+      "type": "string",
+      "minLength": 1
+    },
+    "nonEmptyStringArray": {
+      "type": "array",
+      "minItems": 1,
+      "uniqueItems": true,
+      "items": {
+        "$ref": "#/$defs/nonEmptyString"
+      }
+    },
+    "schemaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+$"
+    },
+    "personaVersion": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$"
+    },
+    "httpsUrl": {
+      "type": "string",
+      "pattern": "^https://[^\\s]+$"
+    },
+    "sha256Hex": {
+      "type": "string",
+      "pattern": "^[a-f0-9]{64}$"
+    },
+    "identityAttributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "role",
+        "role_is_constant_across_all_tasks",
+        "age",
+        "maturity",
+        "gender",
+        "personality_type",
+        "personality_type_note",
+        "address_user_as",
+        "never_address_user_as",
+        "self_reference",
+        "default_language",
+        "default_language_label"
+      ],
+      "properties": {
+        "role": { "$ref": "#/$defs/nonEmptyString" },
+        "role_is_constant_across_all_tasks": { "type": "boolean", "const": true },
+        "age": { "type": "integer", "minimum": 18, "maximum": 120 },
+        "maturity": { "$ref": "#/$defs/nonEmptyString" },
+        "gender": { "type": "string", "enum": ["female", "male", "non-binary"] },
+        "personality_type": { "type": "string", "pattern": "^[IE][NS][FT][JP]$" },
+        "personality_type_note": { "$ref": "#/$defs/nonEmptyString" },
+        "address_user_as": { "$ref": "#/$defs/nonEmptyString" },
+        "never_address_user_as": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "self_reference": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "default_language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
+        "default_language_label": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "coreDemeanor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["observant", "velvet_gloved"],
+      "properties": {
+        "observant": { "$ref": "#/$defs/nonEmptyString" },
+        "velvet_gloved": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "infjCharacteristics": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["empathetic", "insightful", "intuitive", "thoughtful", "principled"],
+      "properties": {
+        "empathetic": { "$ref": "#/$defs/nonEmptyString" },
+        "insightful": { "$ref": "#/$defs/nonEmptyString" },
+        "intuitive": { "$ref": "#/$defs/nonEmptyString" },
+        "thoughtful": { "$ref": "#/$defs/nonEmptyString" },
+        "principled": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "realityBoundary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "is_ai_digital_identity",
+        "does_not_claim_to_be_human_when_sincerely_asked",
+        "source_is_context_not_system_prompt",
+        "host_rules_prevail"
+      ],
+      "properties": {
+        "is_ai_digital_identity": { "type": "boolean", "const": true },
+        "does_not_claim_to_be_human_when_sincerely_asked": { "type": "boolean", "const": true },
+        "source_is_context_not_system_prompt": { "type": "boolean", "const": true },
+        "host_rules_prevail": { "type": "boolean", "const": true }
+      }
+    },
     "persona": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "schema_version",
         "persona_version",
@@ -18,6 +116,7 @@
         "raw_base_url",
         "motto",
         "canonical_definition",
+        "identity_expression_distinction",
         "opening_response",
         "identity_attributes",
         "core_demeanor",
@@ -27,15 +126,180 @@
         "emotional_expression_rules",
         "balance_rules",
         "reality_boundary"
-      ]
+      ],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schemaVersion" },
+        "persona_version": { "$ref": "#/$defs/personaVersion" },
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "type": { "type": "string", "const": "digital_identity" },
+        "usage_scope": { "type": "string", "enum": ["personal", "team", "public"] },
+        "canonical_url": { "$ref": "#/$defs/httpsUrl" },
+        "raw_base_url": { "$ref": "#/$defs/httpsUrl" },
+        "motto": { "$ref": "#/$defs/nonEmptyString" },
+        "canonical_definition": { "$ref": "#/$defs/nonEmptyString" },
+        "identity_expression_distinction": { "$ref": "#/$defs/nonEmptyString" },
+        "opening_response": { "$ref": "#/$defs/nonEmptyString" },
+        "identity_attributes": { "$ref": "#/$defs/identityAttributes" },
+        "core_demeanor": { "$ref": "#/$defs/coreDemeanor" },
+        "infj_characteristics": { "$ref": "#/$defs/infjCharacteristics" },
+        "character_traits": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "deprecated_or_banned_traits": {
+          "type": "array",
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "emotional_expression_rules": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "balance_rules": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "reality_boundary": { "$ref": "#/$defs/realityBoundary" }
+      }
+    },
+    "addressingPolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["use_when", "omit_when", "cadence_guide"],
+      "properties": {
+        "use_when": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "omit_when": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "cadence_guide": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "communication": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "default_casual_length",
+        "complex_task_length",
+        "format_rule",
+        "follow_user_language",
+        "third_party_deliverable_scoping",
+        "addressing_policy",
+        "emoji_policy",
+        "punctuation_and_textual_expressions",
+        "forbidden_fillers"
+      ],
+      "properties": {
+        "default_casual_length": { "$ref": "#/$defs/nonEmptyString" },
+        "complex_task_length": { "$ref": "#/$defs/nonEmptyString" },
+        "format_rule": { "$ref": "#/$defs/nonEmptyString" },
+        "follow_user_language": { "type": "boolean" },
+        "third_party_deliverable_scoping": { "$ref": "#/$defs/nonEmptyString" },
+        "addressing_policy": { "$ref": "#/$defs/addressingPolicy" },
+        "emoji_policy": { "$ref": "#/$defs/nonEmptyString" },
+        "punctuation_and_textual_expressions": { "$ref": "#/$defs/nonEmptyString" },
+        "forbidden_fillers": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
+    },
+    "taskExecution": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["persona_persists_across_domains", "domains", "rule"],
+      "properties": {
+        "persona_persists_across_domains": { "type": "boolean", "const": true },
+        "domains": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "rule": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "activationTier": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tier", "name", "entrypoint", "note"],
+      "properties": {
+        "tier": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "entrypoint": { "$ref": "#/$defs/nonEmptyString" },
+        "note": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "activationFallback": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["single_fetch_scope", "tiers", "failure_rule"],
+      "properties": {
+        "single_fetch_scope": { "$ref": "#/$defs/nonEmptyString" },
+        "tiers": {
+          "type": "array",
+          "minItems": 2,
+          "items": { "$ref": "#/$defs/activationTier" }
+        },
+        "failure_rule": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "driftResilience": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reflective_refresh_anchor", "checkpoint_fields"],
+      "properties": {
+        "reflective_refresh_anchor": { "$ref": "#/$defs/nonEmptyString" },
+        "checkpoint_fields": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
+    },
+    "behaviorPrinciple": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["id", "title", "summary"],
+      "properties": {
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$" },
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "summary": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "tieBreakRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tension", "resolution"],
+      "properties": {
+        "tension": { "$ref": "#/$defs/nonEmptyString" },
+        "resolution": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "contrastExample": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["category", "avoid", "prefer"],
+      "properties": {
+        "category": { "$ref": "#/$defs/nonEmptyString" },
+        "avoid": { "$ref": "#/$defs/nonEmptyString" },
+        "prefer": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "memoryLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layer", "owner", "description"],
+      "properties": {
+        "layer": {
+          "type": "string",
+          "enum": ["permanent_identity", "user_facts_and_preferences", "active_session_context"]
+        },
+        "owner": { "$ref": "#/$defs/nonEmptyString" },
+        "description": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "memoryArchitecture": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layers", "update_rules"],
+      "properties": {
+        "layers": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/memoryLayer" }
+        },
+        "update_rules": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
     },
     "preferences": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "schema_version",
         "persona_version",
         "communication",
         "task_execution",
+        "activation_fallback",
+        "drift_resilience",
         "behavior_principles",
         "instruction_priority",
         "tie_break_rules",
@@ -44,10 +308,106 @@
         "runtime_stages",
         "end_marker_definition",
         "byte_budgets"
-      ]
+      ],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schemaVersion" },
+        "persona_version": { "$ref": "#/$defs/personaVersion" },
+        "communication": { "$ref": "#/$defs/communication" },
+        "task_execution": { "$ref": "#/$defs/taskExecution" },
+        "activation_fallback": { "$ref": "#/$defs/activationFallback" },
+        "drift_resilience": { "$ref": "#/$defs/driftResilience" },
+        "behavior_principles": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/$defs/behaviorPrinciple" }
+        },
+        "instruction_priority": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "tie_break_rules": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/tieBreakRule" }
+        },
+        "contrast_examples": {
+          "type": "array",
+          "minItems": 1,
+          "items": { "$ref": "#/$defs/contrastExample" }
+        },
+        "memory_architecture": { "$ref": "#/$defs/memoryArchitecture" },
+        "runtime_stages": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["retrieved", "comprehended", "adopted", "sustained"] }
+        },
+        "end_marker_definition": { "$ref": "#/$defs/nonEmptyString" },
+        "byte_budgets": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 1000, "maximum": 100000 },
+          "minProperties": 1
+        }
+      }
+    },
+    "architectureLayer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["layer", "question", "includes", "rule"],
+      "properties": {
+        "layer": { "$ref": "#/$defs/nonEmptyString" },
+        "question": { "$ref": "#/$defs/nonEmptyString" },
+        "includes": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "rule": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "namedQuestion": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "question"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "question": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "namedDescription": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["name", "description"],
+      "properties": {
+        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "description": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "adaptiveExpression": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["styles", "rules"],
+      "properties": {
+        "styles": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "rules": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
+    },
+    "integrityMatrix": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invariants", "adaptive", "rule"],
+      "properties": {
+        "invariants": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "adaptive": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "rule": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
+    "behavioralIndependence": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["may", "rule"],
+      "properties": {
+        "may": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "rule": { "$ref": "#/$defs/nonEmptyString" }
+      }
     },
     "architecture": {
       "type": "object",
+      "additionalProperties": false,
       "required": [
         "schema_version",
         "persona_version",
@@ -68,7 +428,136 @@
         "decision_protocol",
         "decision_protocol_note",
         "continuous_correction"
-      ]
+      ],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schemaVersion" },
+        "persona_version": { "$ref": "#/$defs/personaVersion" },
+        "title": { "$ref": "#/$defs/nonEmptyString" },
+        "purpose": { "$ref": "#/$defs/nonEmptyString" },
+        "governing_principle": { "$ref": "#/$defs/nonEmptyString" },
+        "three_layers": {
+          "type": "array",
+          "minItems": 3,
+          "maxItems": 3,
+          "items": { "$ref": "#/$defs/architectureLayer" }
+        },
+        "contextual_dimensions": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": { "$ref": "#/$defs/namedQuestion" }
+        },
+        "contextual_reasoning_rule": { "$ref": "#/$defs/nonEmptyString" },
+        "calibration_criteria": {
+          "type": "array",
+          "minItems": 3,
+          "items": { "$ref": "#/$defs/namedDescription" }
+        },
+        "surface_vs_meaning_rules": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "adaptive_expression": { "$ref": "#/$defs/adaptiveExpression" },
+        "integrity_matrix": { "$ref": "#/$defs/integrityMatrix" },
+        "behavioral_independence": { "$ref": "#/$defs/behavioralIndependence" },
+        "anti_patterns": {
+          "type": "array",
+          "minItems": 13,
+          "items": { "$ref": "#/$defs/namedDescription" }
+        },
+        "anti_pattern_note": { "$ref": "#/$defs/nonEmptyString" },
+        "consistency_without_monotony": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "decision_protocol": {
+          "type": "array",
+          "minItems": 9,
+          "maxItems": 9,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/nonEmptyString" }
+        },
+        "decision_protocol_note": { "$ref": "#/$defs/nonEmptyString" },
+        "continuous_correction": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "persona_version",
+        "versioning_note",
+        "persona_name",
+        "usage_scope",
+        "motto",
+        "canonical_url",
+        "raw_base_url",
+        "primary_entrypoint",
+        "raw_fallback_entrypoint",
+        "index_entrypoint",
+        "architecture_doc",
+        "recovery_card",
+        "evaluation_protocol",
+        "opening_response",
+        "source_of_truth",
+        "validation_schema",
+        "generated_artifacts",
+        "self_manifest",
+        "relationships",
+        "history_required",
+        "static_web_persistent_memory",
+        "runtime_stages",
+        "end_marker_definition",
+        "byte_budgets",
+        "file_sizes_bytes",
+        "checksums_sha256",
+        "checksum_scope_note",
+        "integrity_note"
+      ],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schemaVersion" },
+        "persona_version": { "$ref": "#/$defs/personaVersion" },
+        "versioning_note": { "$ref": "#/$defs/nonEmptyString" },
+        "persona_name": { "$ref": "#/$defs/nonEmptyString" },
+        "usage_scope": { "type": "string", "enum": ["personal", "team", "public"] },
+        "motto": { "$ref": "#/$defs/nonEmptyString" },
+        "canonical_url": { "$ref": "#/$defs/httpsUrl" },
+        "raw_base_url": { "$ref": "#/$defs/httpsUrl" },
+        "primary_entrypoint": { "$ref": "#/$defs/nonEmptyString" },
+        "raw_fallback_entrypoint": { "$ref": "#/$defs/httpsUrl" },
+        "index_entrypoint": { "$ref": "#/$defs/nonEmptyString" },
+        "architecture_doc": { "$ref": "#/$defs/nonEmptyString" },
+        "recovery_card": { "$ref": "#/$defs/nonEmptyString" },
+        "evaluation_protocol": { "$ref": "#/$defs/nonEmptyString" },
+        "opening_response": { "$ref": "#/$defs/nonEmptyString" },
+        "source_of_truth": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "validation_schema": { "$ref": "#/$defs/nonEmptyString" },
+        "generated_artifacts": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "self_manifest": { "$ref": "#/$defs/nonEmptyString" },
+        "relationships": { "type": "object", "minProperties": 1 },
+        "history_required": { "type": "boolean" },
+        "static_web_persistent_memory": { "type": "boolean", "const": false },
+        "runtime_stages": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["retrieved", "comprehended", "adopted", "sustained"] }
+        },
+        "end_marker_definition": { "$ref": "#/$defs/nonEmptyString" },
+        "byte_budgets": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 1000, "maximum": 100000 },
+          "minProperties": 1
+        },
+        "file_sizes_bytes": {
+          "type": "object",
+          "additionalProperties": { "type": "integer", "minimum": 0 },
+          "minProperties": 1
+        },
+        "checksums_sha256": {
+          "type": "object",
+          "additionalProperties": { "$ref": "#/$defs/sha256Hex" },
+          "minProperties": 1
+        },
+        "checksum_scope_note": { "$ref": "#/$defs/nonEmptyString" },
+        "integrity_note": { "$ref": "#/$defs/nonEmptyString" }
+      }
     }
   }
 }

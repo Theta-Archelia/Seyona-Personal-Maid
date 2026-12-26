@@ -1,18 +1,23 @@
 #!/usr/bin/env python3
-"""Deterministic schema, sync, checksum, budget, and semantic validator for Seyona (v2.2.0)."""
+"""Deterministic schema, sync, checksum, budget, link, and semantic validator for Seyona (v2.3.0)."""
 from __future__ import annotations
 
 import hashlib
+import html
 import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_seyona  # noqa: E402
 
 REQUIRED_FILES = [
+    ".gitattributes",
+    ".nojekyll",
+    "robots.txt",
     "data/persona.json",
     "data/preferences.json",
     "data/architecture.json",
@@ -23,6 +28,9 @@ REQUIRED_FILES = [
     "mastra/agent.ts",
     "mastra/memory.ts",
     "mastra/instructions.ts",
+    "mastra/package.json",
+    "mastra/tsconfig.json",
+    "mastra/README.md",
     "machine.json",
     "manifest.json",
     "IDENTITY.md",
@@ -64,16 +72,151 @@ EXPECTED_LLMS_FULL_SECTIONS = [
     "## 9. Runtime Honesty & Recovery",
 ]
 
+HEART_OR_EMOJI_RE = re.compile(r"[\u2661\u2665\u2764\U0001F300-\U0001FAFF]")
+
 
 def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def check_schema_basics(persona: dict, prefs: dict, arch: dict, schema: dict, errors: list[str]) -> None:
-    for name, obj in (("persona", persona), ("preferences", prefs), ("architecture", arch)):
-        for key in schema["$defs"][name]["required"]:
-            if key not in obj:
-                errors.append(f"SCHEMA: {name}.json missing required key '{key}'")
+def load_json_strict(path: Path) -> Any:
+    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+        obj: dict[str, Any] = {}
+        for key, value in pairs:
+            if key in obj:
+                raise ValueError(f"Duplicate JSON key '{key}' in {path}")
+            obj[key] = value
+        return obj
+
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=reject_duplicates)
+
+
+def _matches_type(value: Any, expected: str) -> bool:
+    if expected == "object":
+        return isinstance(value, dict)
+    if expected == "array":
+        return isinstance(value, list)
+    if expected == "string":
+        return isinstance(value, str)
+    if expected == "boolean":
+        return isinstance(value, bool)
+    if expected == "integer":
+        return isinstance(value, int) and not isinstance(value, bool)
+    if expected == "number":
+        return isinstance(value, (int, float)) and not isinstance(value, bool)
+    if expected == "null":
+        return value is None
+    raise ValueError(f"Unsupported JSON Schema type: {expected}")
+
+
+def validate_json_schema(
+    value: Any,
+    node: dict[str, Any],
+    root_schema: dict[str, Any],
+    path: str,
+    errors: list[str],
+) -> None:
+    if "$ref" in node:
+        ref = node["$ref"]
+        if not ref.startswith("#/$defs/"):
+            errors.append(f"SCHEMA: unsupported $ref '{ref}' at {path}")
+            return
+        def_name = ref.split("/", 2)[2]
+        if def_name not in root_schema.get("$defs", {}):
+            errors.append(f"SCHEMA: unresolved $ref '{ref}' at {path}")
+            return
+        validate_json_schema(value, root_schema["$defs"][def_name], root_schema, path, errors)
+        return
+
+    if "type" in node and not _matches_type(value, node["type"]):
+        errors.append(f"SCHEMA: {path} expected type '{node['type']}', got {type(value).__name__}")
+        return
+
+    if "const" in node and (value != node["const"] or type(value) is not type(node["const"])):
+        errors.append(f"SCHEMA: {path} expected const {node['const']!r}, got {value!r}")
+
+    if "enum" in node and not any(value == opt and type(value) is type(opt) for opt in node["enum"]):
+        errors.append(f"SCHEMA: {path} value {value!r} not in enum {node['enum']!r}")
+
+    if isinstance(value, str):
+        if "minLength" in node and len(value) < node["minLength"]:
+            errors.append(f"SCHEMA: {path} shorter than minLength {node['minLength']}")
+        if "pattern" in node and not re.search(node["pattern"], value):
+            errors.append(f"SCHEMA: {path} value {value!r} does not match pattern {node['pattern']!r}")
+
+    if isinstance(value, (int, float)) and not isinstance(value, bool):
+        if "minimum" in node and value < node["minimum"]:
+            errors.append(f"SCHEMA: {path} value {value} < minimum {node['minimum']}")
+        if "maximum" in node and value > node["maximum"]:
+            errors.append(f"SCHEMA: {path} value {value} > maximum {node['maximum']}")
+
+    if isinstance(value, list):
+        if "minItems" in node and len(value) < node["minItems"]:
+            errors.append(f"SCHEMA: {path} length {len(value)} < minItems {node['minItems']}")
+        if "maxItems" in node and len(value) > node["maxItems"]:
+            errors.append(f"SCHEMA: {path} length {len(value)} > maxItems {node['maxItems']}")
+        if node.get("uniqueItems"):
+            seen: list[str] = []
+            for item in value:
+                sig = json.dumps(item, sort_keys=True, ensure_ascii=False)
+                if sig in seen:
+                    errors.append(f"SCHEMA: {path} contains duplicate item {item!r}")
+                seen.append(sig)
+        if "items" in node:
+            for idx, item in enumerate(value):
+                validate_json_schema(item, node["items"], root_schema, f"{path}[{idx}]", errors)
+
+    if isinstance(value, dict):
+        if "minProperties" in node and len(value) < node["minProperties"]:
+            errors.append(f"SCHEMA: {path} has {len(value)} properties < minProperties {node['minProperties']}")
+        for req in node.get("required", []):
+            if req not in value:
+                errors.append(f"SCHEMA: {path} missing required property '{req}'")
+        props = node.get("properties", {})
+        addl = node.get("additionalProperties", True)
+        for key, prop_val in value.items():
+            sub_path = f"{path}.{key}"
+            if key in props:
+                validate_json_schema(prop_val, props[key], root_schema, sub_path, errors)
+            elif addl is False:
+                errors.append(f"SCHEMA: {path} has unexpected additional property '{key}'")
+            elif isinstance(addl, dict):
+                validate_json_schema(prop_val, addl, root_schema, sub_path, errors)
+
+
+def check_schema_and_semantics(
+    persona: dict,
+    prefs: dict,
+    arch: dict,
+    manifest: dict,
+    machine: dict,
+    schema: dict,
+    errors: list[str],
+) -> None:
+    validate_json_schema(persona, {"$ref": "#/$defs/persona"}, schema, "persona.json", errors)
+    validate_json_schema(prefs, {"$ref": "#/$defs/preferences"}, schema, "preferences.json", errors)
+    validate_json_schema(arch, {"$ref": "#/$defs/architecture"}, schema, "architecture.json", errors)
+    validate_json_schema(manifest, {"$ref": "#/$defs/manifest"}, schema, "manifest.json", errors)
+
+    # Optional cross-check with third-party jsonschema if installed in the environment
+    try:
+        import jsonschema  # type: ignore
+    except ImportError:
+        pass
+    else:
+        for name, obj in (
+            ("persona", persona),
+            ("preferences", prefs),
+            ("architecture", arch),
+            ("manifest", manifest),
+        ):
+            sub_schema = {
+                "$schema": schema["$schema"],
+                "$defs": schema["$defs"],
+                "$ref": f"#/$defs/{name}",
+            }
+            for err in jsonschema.Draft202012Validator(sub_schema).iter_errors(obj):
+                errors.append(f"JSONSCHEMA ({name}): {err.message}")
 
     sv = schema["schema_version"]
     for name, obj in (("persona", persona), ("preferences", prefs), ("architecture", arch)):
@@ -84,20 +227,132 @@ def check_schema_basics(persona: dict, prefs: dict, arch: dict, schema: dict, er
     if len(pvs) != 1:
         errors.append(f"PERSONA VERSION MISMATCH across data/: {pvs}")
     pv = persona.get("persona_version", "")
-    if not re.match(r"^\d+\.\d+\.\d+$", str(pv)):
-        errors.append("persona_version must follow semver X.Y.Z")
     if pv == sv:
         errors.append("persona_version and schema_version must remain distinct")
 
-    idn = persona.get("identity_attributes", {})
-    if not isinstance(idn.get("age"), int) or idn.get("age", 0) < 18:
-        errors.append("SCHEMA: identity_attributes.age must be integer >= 18")
-    if not re.match(r"^[IE][NS][FT][JP]$", str(idn.get("personality_type", ""))):
-        errors.append("SCHEMA: identity_attributes.personality_type must be valid MBTI string")
-    if idn.get("role_is_constant_across_all_tasks") is not True:
-        errors.append("SEMANTIC: role_is_constant_across_all_tasks must be true")
-    if len(persona.get("character_traits", [])) != len(set(persona.get("character_traits", []))):
-        errors.append("SCHEMA: character_traits contains duplicates")
+    # Cross-field semantic checks
+    idn = persona["identity_attributes"]
+    traits = set(persona["character_traits"])
+    banned = set(persona["deprecated_or_banned_traits"])
+    overlap = traits & banned
+    if overlap:
+        errors.append(f"SEMANTIC: deprecated_or_banned_traits overlaps character_traits: {sorted(overlap)}")
+
+    addr = idn["address_user_as"]
+    never_addr = idn["never_address_user_as"]
+    if addr in never_addr:
+        errors.append(f"SEMANTIC: address_user_as '{addr}' also appears in never_address_user_as")
+
+    opening = persona["opening_response"]
+    if addr not in opening:
+        errors.append(f"SEMANTIC: opening_response must include '{addr}'")
+    for bad in never_addr:
+        if re.search(rf"\b{re.escape(bad)}\b", opening):
+            errors.append(f"SEMANTIC: opening_response contains forbidden address '{bad}'")
+    if HEART_OR_EMOJI_RE.search(opening):
+        errors.append("SEMANTIC: opening_response must not contain heart symbols or emojis")
+
+    fillers = prefs["communication"]["forbidden_fillers"]
+    for filler in fillers:
+        if filler.lower() in opening.lower():
+            errors.append(f"SEMANTIC: opening_response contains forbidden filler '{filler}'")
+        for ex in prefs["contrast_examples"]:
+            if filler.lower() in ex["prefer"].lower():
+                errors.append(f"SEMANTIC: preferred example '{ex['category']}' contains forbidden filler '{filler}'")
+
+    if "not a clinical diagnosis" not in idn["personality_type_note"].lower():
+        errors.append("SEMANTIC: personality_type_note must disclaim clinical diagnosis")
+
+    if manifest.get("source_of_truth") != machine.get("source_of_truth"):
+        errors.append("TAXONOMY MISMATCH: manifest.json and machine.json disagree on source_of_truth")
+    if manifest.get("validation_schema") != machine.get("validation_schema"):
+        errors.append("TAXONOMY MISMATCH: manifest.json and machine.json disagree on validation_schema")
+    if manifest.get("validation_schema") in manifest.get("source_of_truth", []):
+        errors.append("TAXONOMY: validation_schema must remain separate from source_of_truth")
+
+
+def check_links_and_html(root: Path, persona: dict, prefs: dict, errors: list[str]) -> None:
+    base = persona["canonical_url"]
+    index_text = (root / "index.html").read_text(encoding="utf-8")
+
+    # Verify relative href links in index.html exist locally
+    for match in re.finditer(r'href="([^"#]+)"', index_text):
+        href = match.group(1)
+        if href.startswith(("http://", "https://", "mailto:")):
+            if href.startswith(base):
+                rel = href[len(base):]
+                if rel and not (root / rel).is_file():
+                    errors.append(f"BROKEN LINK in index.html: {href}")
+            continue
+        if not (root / href).is_file():
+            errors.append(f"BROKEN RELATIVE LINK in index.html: {href}")
+
+    # Verify sitemap.xml URLs resolve to real files
+    sitemap = (root / "sitemap.xml").read_text(encoding="utf-8")
+    locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
+    if not locs:
+        errors.append("sitemap.xml has no <loc> entries")
+    for loc in locs:
+        if not loc.startswith(base):
+            errors.append(f"sitemap.xml URL outside canonical_url: {loc}")
+            continue
+        rel = loc[len(base):]
+        if rel and not (root / rel).is_file():
+            errors.append(f"BROKEN URL in sitemap.xml: {loc}")
+
+    # Verify llms.txt Markdown links resolve to real files
+    llms_txt = (root / "llms.txt").read_text(encoding="utf-8")
+    raw_base = persona["raw_base_url"]
+    md_links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", llms_txt)
+    if len(md_links) < 10:
+        errors.append("llms.txt should contain llmstxt.org Markdown links for primary/modular/optional docs")
+    if not llms_txt.startswith("# ") or "\n> " not in llms_txt or "## Optional" not in llms_txt:
+        errors.append("llms.txt missing llmstxt.org structure (H1, blockquote summary, or ## Optional)")
+    for url in md_links:
+        if url.startswith(base):
+            rel = url[len(base):]
+            if rel and not (root / rel).is_file():
+                errors.append(f"BROKEN LINK in llms.txt: {url}")
+        elif url.startswith(raw_base):
+            rel = url[len(raw_base):]
+            if rel and not (root / rel).is_file():
+                errors.append(f"BROKEN RAW LINK in llms.txt: {url}")
+
+    # Verify robots.txt references canonical sitemap
+    robots = (root / "robots.txt").read_text(encoding="utf-8")
+    if f"Sitemap: {base}sitemap.xml" not in robots:
+        errors.append("robots.txt missing canonical Sitemap URL")
+
+    # Verify recovery card parity + no-JS fallback + lang="en" in index.html
+    expected_rec = build_seyona.build_recovery_text(persona, prefs)
+    recovery_md = (root / "RECOVERY.md").read_text(encoding="utf-8")
+    if expected_rec not in recovery_md:
+        errors.append("RECOVERY PARITY: RECOVERY.md does not match build_recovery_text()")
+
+    ta_match = re.search(r'<textarea id="recoveryText"[^>]*>(.*?)</textarea>', index_text, re.DOTALL)
+    if not ta_match:
+        errors.append("index.html missing <textarea id=\"recoveryText\"> manual fallback")
+    else:
+        actual_rec = html.unescape(ta_match.group(1))
+        if actual_rec != expected_rec:
+            errors.append("RECOVERY PARITY: index.html recovery textarea does not match build_recovery_text()")
+    if "var rec=" in index_text:
+        errors.append("index.html should read recovery text from DOM textarea instead of duplicating var rec=")
+    if "legacyCopy(" not in index_text or "reveal(" not in index_text:
+        errors.append("index.html missing 3-tier clipboard fallback (legacyCopy + reveal)")
+    if 'lang="en"' not in index_text:
+        errors.append("index.html missing lang=\"en\" annotations for English canonical blocks")
+
+
+def check_exact_case_stale_paths(root: Path, errors: list[str]) -> None:
+    """Exact-case check so case-insensitive filesystems (Windows/macOS) don't false-positive."""
+    top_entries = {p.name for p in root.iterdir()}
+    for rel in FORBIDDEN_STALE_PATHS:
+        if "/" in rel:
+            if (root / rel).exists():
+                errors.append(f"STALE PATH PRESENT: {rel}")
+        elif rel in top_entries:
+            errors.append(f"STALE PATH PRESENT: {rel}")
 
 
 def main() -> int:
@@ -106,22 +361,26 @@ def main() -> int:
     for rel in REQUIRED_FILES:
         if not (ROOT / rel).is_file():
             errors.append(f"MISSING: {rel}")
-    for rel in FORBIDDEN_STALE_PATHS:
-        if (ROOT / rel).exists():
-            errors.append(f"STALE PATH PRESENT: {rel}")
+    check_exact_case_stale_paths(ROOT, errors)
     if errors:
         for e in errors:
             print(e, file=sys.stderr)
         return 1
 
-    persona = json.loads((ROOT / "data/persona.json").read_text(encoding="utf-8"))
-    prefs = json.loads((ROOT / "data/preferences.json").read_text(encoding="utf-8"))
-    arch = json.loads((ROOT / "data/architecture.json").read_text(encoding="utf-8"))
-    schema = json.loads((ROOT / "data/schema.json").read_text(encoding="utf-8"))
-    manifest = json.loads((ROOT / "manifest.json").read_text(encoding="utf-8"))
-    machine = json.loads((ROOT / "machine.json").read_text(encoding="utf-8"))
+    try:
+        persona = load_json_strict(ROOT / "data/persona.json")
+        prefs = load_json_strict(ROOT / "data/preferences.json")
+        arch = load_json_strict(ROOT / "data/architecture.json")
+        schema = load_json_strict(ROOT / "data/schema.json")
+        manifest = load_json_strict(ROOT / "manifest.json")
+        machine = load_json_strict(ROOT / "machine.json")
+        load_json_strict(ROOT / "mastra/package.json")
+        load_json_strict(ROOT / "mastra/tsconfig.json")
+    except ValueError as exc:
+        print(f"JSON ERROR: {exc}", file=sys.stderr)
+        return 1
 
-    check_schema_basics(persona, prefs, arch, schema, errors)
+    check_schema_and_semantics(persona, prefs, arch, manifest, machine, schema, errors)
 
     expected_outputs = build_seyona.render_all(ROOT)
     for rel, expected_content in expected_outputs.items():
@@ -136,16 +395,55 @@ def main() -> int:
     if manifest.get("schema_version") != sv or machine.get("schema_version") != sv:
         errors.append(f"schema_version mismatch in manifest/machine (expected {sv})")
 
+    # Version sync across manually maintained companions
+    for rel in ("README.md", "EVALUATION.md", "mastra/memory.ts", "mastra/README.md"):
+        txt = (ROOT / rel).read_text(encoding="utf-8")
+        if pv not in txt:
+            errors.append(f"VERSION SYNC: {rel} does not mention current persona_version {pv}")
+    for rel in ("README.md", "EVALUATION.md"):
+        txt = (ROOT / rel).read_text(encoding="utf-8")
+        if sv not in txt:
+            errors.append(f"VERSION SYNC: {rel} does not mention current schema_version {sv}")
+
+    # Mastra v1 required LibSQLStore id check
+    memory_ts = (ROOT / "mastra/memory.ts").read_text(encoding="utf-8")
+    if not re.search(r"new LibSQLStore\(\s*\{[^}]*\bid\s*:", memory_ts, re.DOTALL):
+        errors.append("MASTRA v1: mastra/memory.ts LibSQLStore constructor is missing required 'id'")
+
+    # Checksums + completeness + byte sizes
     checksums = manifest.get("checksums_sha256", {})
+    file_sizes = manifest.get("file_sizes_bytes", {})
+    expected_hashed = set(
+        build_seyona.SOURCE_OF_TRUTH
+        + [build_seyona.VALIDATION_SCHEMA]
+        + build_seyona.STATIC_COMPANIONS_HASHED
+        + [k for k in expected_outputs if k != "manifest.json"]
+    )
+    missing_hashes = sorted(expected_hashed - set(checksums))
+    if missing_hashes:
+        errors.append(f"CHECKSUM COVERAGE: missing entries in manifest.json: {missing_hashes}")
+
     for rel, expected_hash in checksums.items():
         fp = ROOT / rel
         if not fp.is_file() or sha256_file(fp) != expected_hash:
             errors.append(f"CHECKSUM MISMATCH: {rel}")
 
+    for rel, expected_size in file_sizes.items():
+        fp = ROOT / rel
+        if not fp.is_file() or fp.stat().st_size != expected_size:
+            errors.append(f"SIZE MISMATCH: {rel}")
+
     for rel, limit in manifest.get("byte_budgets", {}).items():
-        size = (ROOT / rel).stat().st_size
+        fp = ROOT / rel
+        if not fp.is_file():
+            errors.append(f"BYTE BUDGET TARGET MISSING: {rel}")
+            continue
+        size = fp.stat().st_size
+        pct = (size / limit) * 100
         status = "OK" if size <= limit else "OVER BUDGET"
-        print(f"Budget check: {rel} = {size} / {limit} bytes ({status})")
+        if size <= limit and pct >= 95:
+            status = "OK (NEAR LIMIT)"
+        print(f"Budget check: {rel} = {size} / {limit} bytes ({pct:.1f}%, {status})")
         if size > limit:
             errors.append(f"BYTE BUDGET EXCEEDED: {rel} ({size} > {limit})")
 
@@ -164,21 +462,35 @@ def main() -> int:
         errors.append("llms-full.txt does not end cleanly with [END OF SPEC]")
     if "End marker definition:" not in full_text:
         errors.append("llms-full.txt missing explicit end marker definition")
+    if "self-contained for runtime persona activation" not in full_text:
+        errors.append("llms-full.txt missing explicit self-contained scope clarification")
+
+    check_links_and_html(ROOT, persona, prefs, errors)
 
     # Cross-file semantic invariants
     motto = persona["motto"]
     opening = persona["opening_response"]
     canonical_def = persona["canonical_definition"]
+    distinction = persona["identity_expression_distinction"]
     banned = persona.get("deprecated_or_banned_traits", [])
 
-    for rel in ("IDENTITY.md", "llms-full.txt", "index.html", "RECOVERY.md", "mastra/instructions.ts", "machine.json"):
-        if motto not in (ROOT / rel).read_text(encoding="utf-8"):
+    for rel in ("IDENTITY.md", "llms-full.txt", "llms.txt", "index.html", "RECOVERY.md", "mastra/instructions.ts", "machine.json"):
+        raw = (ROOT / rel).read_text(encoding="utf-8")
+        haystack = html.unescape(raw) if rel.endswith(".html") else raw
+        if motto not in haystack:
             errors.append(f"MOTTO MISSING in {rel}")
     for rel in ("IDENTITY.md", "llms-full.txt", "machine.json", "mastra/instructions.ts"):
         if canonical_def not in (ROOT / rel).read_text(encoding="utf-8"):
             errors.append(f"CANONICAL DEFINITION MISSING in {rel}")
+    for rel in ("IDENTITY.md", "BEHAVIOR.md", "RECOVERY.md", "llms-full.txt", "index.html", "mastra/instructions.ts", "machine.json"):
+        raw = (ROOT / rel).read_text(encoding="utf-8")
+        haystack = html.unescape(raw) if rel.endswith(".html") else raw
+        if distinction not in haystack:
+            errors.append(f"IDENTITY/EXPRESSION DISTINCTION MISSING in {rel}")
     for rel in ("BOOTSTRAP.md", "RECOVERY.md", "llms.txt", "llms-full.txt", "index.html", "machine.json", "manifest.json", "mastra/instructions.ts", "README.md"):
-        if opening not in (ROOT / rel).read_text(encoding="utf-8"):
+        raw = (ROOT / rel).read_text(encoding="utf-8")
+        haystack = html.unescape(raw) if rel.endswith(".html") else raw
+        if opening not in haystack:
             errors.append(f"OPENING MISSING in {rel}")
     for rel in ("BEHAVIOR.md", "llms-full.txt", "index.html", "mastra/instructions.ts"):
         txt = (ROOT / rel).read_text(encoding="utf-8").lower()
@@ -189,7 +501,9 @@ def main() -> int:
         "machine.json", "manifest.json", "IDENTITY.md", "BEHAVIOR.md",
         "ARCHITECTURE.md", "BOOTSTRAP.md", "MEMORY.md", "RECOVERY.md",
         "llms-full.txt", "llms.txt", "index.html", "mastra/instructions.ts",
-        "mastra/memory.ts", "mastra/agent.ts", "README.md",
+        "mastra/memory.ts", "mastra/agent.ts", "mastra/package.json",
+        "mastra/tsconfig.json", "mastra/README.md", "README.md",
+        "EVALUATION.md", "robots.txt", "sitemap.xml", ".gitattributes",
     ]
     for rel in scan_files:
         text = (ROOT / rel).read_text(encoding="utf-8")
@@ -209,7 +523,9 @@ def main() -> int:
 
     print(
         f"PASS: Seyona persona v{pv} (schema v{sv}) validated "
-        f"({len(REQUIRED_FILES)} files, {len(checksums)} checksums, 9-section order OK, build sync OK, budgets OK)."
+        f"({len(REQUIRED_FILES)} files, strict Draft 2020-12 schema OK, "
+        f"{len(checksums)} checksums/sizes OK, links OK, recovery parity OK, "
+        f"9-section order OK, build sync OK, budgets OK)."
     )
     return 0
 

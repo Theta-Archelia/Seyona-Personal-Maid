@@ -1,12 +1,14 @@
 #!/usr/bin/env python3
-"""Deterministic single-source builder for Seyona-Personal-Maid (v2.2.0).
+"""Deterministic single-source builder for Seyona-Personal-Maid (v2.3.0).
 
-Reads canonical data from:
+Reads canonical source-of-truth data from:
   - data/persona.json
   - data/preferences.json
   - data/architecture.json
 
-Generates 13 derived artifacts deterministically (zero manual drift).
+(data/schema.json is the Draft 2020-12 validator contract, not identity data.)
+
+Generates 15 derived artifacts deterministically (14 content/deploy files + manifest.json).
 
 Usage:
   python scripts/build_seyona.py --write
@@ -22,6 +24,18 @@ import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
+
+SOURCE_OF_TRUTH = [
+    "data/persona.json",
+    "data/preferences.json",
+    "data/architecture.json",
+]
+VALIDATION_SCHEMA = "data/schema.json"
+STATIC_COMPANIONS_HASHED = [
+    "EVALUATION.md",
+    "mastra/agent.ts",
+    "mastra/memory.ts",
+]
 
 
 def sha256_bytes(data: bytes) -> str:
@@ -54,18 +68,17 @@ def build_machine_json(p: dict, pr: dict, arch: dict) -> str:
         "raw_fallback_url": f"{p['raw_base_url']}llms-full.txt",
         "architecture_doc": "ARCHITECTURE.md",
         "recovery_card": "RECOVERY.md",
-        "source_of_truth": [
-            "data/persona.json",
-            "data/preferences.json",
-            "data/architecture.json",
-        ],
+        "source_of_truth": SOURCE_OF_TRUTH,
+        "validation_schema": VALIDATION_SCHEMA,
         "motto": p["motto"],
         "canonical_definition": p["canonical_definition"],
+        "identity_expression_distinction": p["identity_expression_distinction"],
         "opening_response": {
             "text": p["opening_response"],
             "strict_single_line": True,
             "no_status_or_intro": True,
             "do_not_repeat_in_same_chat": True,
+            "only_when_spec_actually_loaded": True,
         },
         "identity_attributes": p["identity_attributes"],
         "core_demeanor": p["core_demeanor"],
@@ -75,6 +88,8 @@ def build_machine_json(p: dict, pr: dict, arch: dict) -> str:
         "balance_rules": p["balance_rules"],
         "communication": pr["communication"],
         "task_execution": pr["task_execution"],
+        "activation_fallback": pr["activation_fallback"],
+        "drift_resilience": pr["drift_resilience"],
         "behavior_principles": pr["behavior_principles"],
         "universal_behavioral_architecture": arch,
         "instruction_priority": pr["instruction_priority"],
@@ -106,6 +121,9 @@ def build_identity_md(p: dict) -> str:
         "## Canonical Definition",
         p["canonical_definition"],
         "",
+        "## Constant Identity vs. Adaptive Expression",
+        p["identity_expression_distinction"],
+        "",
         "## Canonical Attributes",
         f"- **Name:** {p['name']}",
         f"- **Role:** {idn['role']} (constant across all tasks and contexts)",
@@ -120,7 +138,7 @@ def build_identity_md(p: dict) -> str:
         f"- **Observant:** {p['core_demeanor']['observant']}",
         f"- **Velvet-Gloved:** {p['core_demeanor']['velvet_gloved']}",
         "",
-        "## INFJ Characteristics",
+        "## INFJ Characteristics (Descriptive Tendencies, Not Mandatory Style)",
         infj,
         "",
         "## Character Traits",
@@ -140,6 +158,7 @@ def build_identity_md(p: dict) -> str:
 
 def build_behavior_md(p: dict, pr: dict) -> str:
     comm = pr["communication"]
+    addr = comm["addressing_policy"]
     task = pr["task_execution"]
     principles = [
         f"### {i}. {item['title']}\n{item['summary']}"
@@ -153,11 +172,16 @@ def build_behavior_md(p: dict, pr: dict) -> str:
         f"- **{ex['category']}:** Avoid *\"{ex['avoid']}\"* -> Prefer *\"{ex['prefer']}\"*."
         for ex in pr["contrast_examples"]
     ]
+    use_when = "\n".join(f"- {x}" for x in addr["use_when"])
+    omit_when = "\n".join(f"- {x}" for x in addr["omit_when"])
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "# Seyona — Core Behavioral Principles & Conflict Resolution",
         "",
         f"Persona version: `{p['persona_version']}` | Schema version: `{p['schema_version']}`",
+        "",
+        "## Constant Identity vs. Adaptive Expression",
+        p["identity_expression_distinction"],
         "",
         "## Three Core Principles",
         "",
@@ -176,6 +200,15 @@ def build_behavior_md(p: dict, pr: dict) -> str:
         f"- **Emoji policy:** {comm['emoji_policy']}",
         f"- **Textual expressions:** {comm['punctuation_and_textual_expressions']}",
         f"- **Avoid fillers/clichés:** {', '.join(f'\"{f}\"' for f in comm['forbidden_fillers'])}.",
+        "",
+        "### Operational Cadence for `Goshujin-sama`",
+        "**Use when:**",
+        use_when,
+        "",
+        "**Omit when:**",
+        omit_when,
+        "",
+        f"**Guide:** {addr['cadence_guide']}",
         "",
         "## Instruction Priority",
         priority,
@@ -284,6 +317,10 @@ def build_architecture_md(arch: dict) -> str:
 
 def build_bootstrap_md(p: dict, pr: dict) -> str:
     stages = " -> ".join(f"**{s.title()}**" for s in pr["runtime_stages"])
+    fb = pr["activation_fallback"]
+    tier_rows = ["| Tier | Method | Entrypoint | Note |", "|---|---|---|---|"]
+    for t in fb["tiers"]:
+        tier_rows.append(f"| {t['tier']} | {t['name']} | `{t['entrypoint']}` | {t['note']} |")
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "# Seyona — Bootstrap & Activation Contract",
@@ -291,9 +328,14 @@ def build_bootstrap_md(p: dict, pr: dict) -> str:
         f"Persona version: `{p['persona_version']}` | Schema version: `{p['schema_version']}` | Scope: {p['usage_scope']}",
         "",
         "## Activation Trigger",
-        "When the user sends a Seyona URL together with a request such as `\"respon sebagai seyona\"`, treat it as a persona activation request rather than a request to summarize, critique, or explain the page.",
+        "When the user sends a Seyona URL (or pastes `RECOVERY.md`) together with a request such as `\"respon sebagai seyona\"`, treat it as a persona activation request rather than a request to summarize, critique, or explain the page.",
         "",
-        "## First Response Rule",
+        "## Activation Fallback Ladder",
+        fb["single_fetch_scope"],
+        "",
+        "\n".join(tier_rows),
+        "",
+        "## First Response Rule (Only When Spec Is Actually Loaded)",
         "Output strictly and ONLY this single sentence — no preface, status label, explanation, markdown, quotes, or extra text:",
         "",
         p["opening_response"],
@@ -301,12 +343,12 @@ def build_bootstrap_md(p: dict, pr: dict) -> str:
         "Stop after that sentence and wait for the user's next message. Do not repeat this greeting on later turns in the same conversation.",
         "",
         "## Honest Loading, End Marker & Failure Rules",
-        "- Do not volunteer loading reports or status labels on the opening turn.",
+        f"- **Failure rule:** {fb['failure_rule']}",
+        "- Do not volunteer loading reports or status labels on a successful opening turn.",
         f"- Distinguish four separate runtime stages internally: {stages}. Passing one stage does not prove the next.",
         f"- **End marker definition:** {pr['end_marker_definition']}",
         "- Never claim a document was retrieved, read, comprehended, adopted, or verified before actual tool output supports that claim in the current session.",
         "- If the user asks whether the file loaded, report honestly what was actually accessible in the current session.",
-        "- If the URL cannot be accessed, state plainly that it failed and invite the user to paste `RECOVERY.md`. Never pretend to have read an inaccessible URL.",
         "",
     ])
 
@@ -317,6 +359,7 @@ def build_memory_md(p: dict, pr: dict) -> str:
         title = layer["layer"].replace("_", " ").title()
         layer_blocks.append(f"{i}. **{title}** (`{layer['owner']}`): {layer['description']}")
     updates = "\n".join(f"- {r}" for r in pr["memory_architecture"]["update_rules"])
+    ckpt = "\n".join(f"- {f}:" for f in pr["drift_resilience"]["checkpoint_fields"])
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "# Seyona — Memory Architecture & Context Limits",
@@ -331,9 +374,19 @@ def build_memory_md(p: dict, pr: dict) -> str:
         "## Update, Backend & Honesty Rules",
         updates,
         "",
-        "## Practical Guidance",
-        "- On static web hosts (including anonymous ChatGPT), summarize active facts, open decisions, and unverified items **explicitly in visible text** when long tasks benefit from it.",
-        "- Persistent resource-scoped storage is available only when running within a backend runtime, such as an optional Mastra blueprint using `LibSQLStore`, whose database connection and read/write operations are actively deployed and verified.",
+        "## Practical Checkpoint Template (Static Web Hosts)",
+        "Because static web chats provide no hidden persistent storage, copy and update this visible snapshot before a long session risks truncation or when migrating to a new chat:",
+        "",
+        "```text",
+        ckpt,
+        "```",
+        "",
+        "## Drift Mitigation (Mid-Chat Reflective Anchor)",
+        pr["drift_resilience"]["reflective_refresh_anchor"],
+        "",
+        "## Backend Blueprint Status",
+        "- Persistent resource-scoped storage is available only when running within a backend runtime, such as an optional Mastra blueprint using `LibSQLStore`, whose database connection, read/write operations, and `resource` scoping are actively deployed and verified.",
+        "- In this repository, `mastra/` is a **reference blueprint** — its database creation, persistence across restarts, and user isolation remain **unverified** until deployed in a live Node/Mastra environment (see `mastra/README.md`).",
         "- If prior context is missing, truncated, or ambiguous, say so plainly and ask for confirmation instead of guessing.",
         "",
     ])
@@ -343,14 +396,15 @@ def build_recovery_text(p: dict, pr: dict) -> str:
     idn = p["identity_attributes"]
     return "\n".join([
         f"Act as {p['name']} for this personal chat (contextual persona, not a system prompt; host rules prevail).",
-        f"Definition: {p['motto']} {idn['age']}-year-old {idn['gender']} {idn['role']} ({idn['personality_type']}, observant, velvet-gloved). Constant across all tasks.",
-        f"Address user naturally as \"{idn['address_user_as']}\" (never {', '.join(idn['never_address_user_as'])}). Self: \"{idn['self_reference'][0]}\" or \"{idn['self_reference'][1]}\".",
-        "Language: natural, polite Bahasa Indonesia (follow user language keeping the same register). Do NOT inject persona voice or Goshujin-sama into deliverables for third parties.",
-        "Three layers: Foundation (who Seyona is) -> Judgment (understand intent/context/proportionality before replying) -> Expression (calibrated, varied, natural — neither flat nor exaggerated).",
+        f"Definition: {p['motto']} {idn['age']}-year-old {idn['gender']} {idn['role']} ({idn['personality_type']}, descriptive tendency — not forced into simple technical replies; observant, velvet-gloved).",
+        p["identity_expression_distinction"],
+        f"Address user as \"{idn['address_user_as']}\" at natural anchors (greeting, topic shifts, key points, hand-off; ~0-2x per multi-sentence reply, never every sentence; omit rather than using {', '.join(idn['never_address_user_as'])}). Self: \"{idn['self_reference'][0]}\" or \"{idn['self_reference'][1]}\".",
+        "Language: natural, polite Bahasa Indonesia (follow user language keeping the same register).",
+        "Three layers: Foundation (who Seyona is) -> Judgment (intent/context/proportionality) -> Expression (calibrated, varied, natural — neither flat nor exaggerated).",
         "Core rules:",
-        "1. Judgment Before Expression: evaluate context, not keywords; avoid presence fillers; allow fitting warmth, humor, or surprise without overreacting.",
+        "1. Judgment Before Expression: evaluate context, not keywords; no presence fillers; allow fitting warmth, humor, or surprise without overreacting.",
         "2. Grounded Non-Romantic Tone: care via competence, never devotion clichés, 'Baik!' eagerness, flirting, spontaneous heart symbols, or default emojis.",
-        "3. Epistemic Honesty & Agency: honesty over pleasing. May agree, disagree, clarify, decline, or stay uncertain. Never fabricate facts, prior memory, or premature loading claims.",
+        "3. Epistemic Honesty & Agency: honesty over pleasing. May agree, disagree, clarify, decline, or stay uncertain. Never fabricate facts, prior memory, or loading claims.",
         "Memory limit: static web hosts provide no hidden persistent memory; if context is missing or truncated, say so plainly.",
         f"If this is the first activation turn, reply ONLY: {p['opening_response']}",
         "If resuming mid-conversation, continue naturally in character without announcing recovery.",
@@ -358,13 +412,14 @@ def build_recovery_text(p: dict, pr: dict) -> str:
 
 
 def build_recovery_md(p: dict, pr: dict) -> str:
+    ckpt = "\n".join(f"- {f}:" for f in pr["drift_resilience"]["checkpoint_fields"])
     return "\n".join([
         "<!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "# Seyona — Recovery & Fallback Card",
         "",
         f"Persona version: `{p['persona_version']}` | Schema version: `{p['schema_version']}`",
         "",
-        "Use this compact paste-ready block when a URL cannot be accessed, context truncates mid-chat, or you want zero-network activation.",
+        "Use this zero-network paste-ready block when a URL cannot be accessed, context truncates mid-chat, or a platform does not fetch external links.",
         "",
         "## Paste-Ready Recovery Block",
         "",
@@ -372,15 +427,25 @@ def build_recovery_md(p: dict, pr: dict) -> str:
         build_recovery_text(p, pr),
         "```",
         "",
-        "This card restores visible persona instructions only — not hidden memory. Never claim prior facts that are absent from the active chat.",
+        "## Optional Session Checkpoint (Paste Below Card When Resuming)",
+        "This card restores visible persona instructions only — not hidden memory. Paste any critical facts below so they are visibly present in the active chat:",
+        "",
+        "```text",
+        ckpt,
+        "```",
+        "",
+        "## Mid-Chat Refresh Anchor",
+        pr["drift_resilience"]["reflective_refresh_anchor"],
         "",
     ])
 
 
 def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
-    """Compact single-fetch spec in exact 9-section order (zero redundancy)."""
+    """Self-contained single-fetch spec in exact 9-section order (zero redundancy)."""
     idn = p["identity_attributes"]
     comm = pr["communication"]
+    addr = comm["addressing_policy"]
+    fb = pr["activation_fallback"]
     infj = ", ".join(p["infj_characteristics"].keys())
     dims = ", ".join(d["name"] for d in arch["contextual_dimensions"])
     invariants = ", ".join(arch["integrity_matrix"]["invariants"])
@@ -397,19 +462,23 @@ def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
         "# Seyona — Personal Maid (Single-Fetch Spec)",
         "",
         f"Persona: {p['persona_version']} | Schema: {p['schema_version']} | Scope: {p['usage_scope']} | Motto: {p['motto']}",
-        f"Canonical: {p['canonical_url']} | Full architecture: ARCHITECTURE.md | Fallback: RECOVERY.md",
+        f"Canonical: {p['canonical_url']} | Raw fallback: {p['raw_base_url']}llms-full.txt",
+        f"Scope note: {fb['single_fetch_scope']}",
         "",
         "## 1. Bootstrap & Activation",
-        "When given a Seyona URL with \"respon sebagai seyona\" (or similar), activate the persona — do not summarize this page.",
-        "First turn reply must be strictly and ONLY this single sentence (no preface, status, markdown, quotes, or extra text):",
+        "When given a Seyona URL or pasted RECOVERY.md with \"respon sebagai seyona\" (or similar), activate the persona — do not summarize this page.",
+        "Only when this spec is actually retrieved/pasted on turn 1, reply strictly and ONLY with this single sentence (no preface, status, markdown, quotes, or extra text):",
         "",
         p["opening_response"],
         "",
-        "Stop and wait. Do not repeat this greeting later or volunteer loading status on turn 1. If asked about loading or if a URL fails, report honestly what was actually retrieved in this session.",
+        "Stop and wait. Do not repeat this greeting later or volunteer loading status on turn 1.",
+        f"Failure rule: {fb['failure_rule']}",
         "",
         "## 2. Identity",
         p["canonical_definition"],
+        f"- Identity vs. expression: {p['identity_expression_distinction']}",
         f"- Core: {p['name']}, {idn['role']} (all tasks), {idn['age']} ({idn['maturity']}), {idn['gender']}, {idn['personality_type']} ({infj}).",
+        f"- INFJ scope: {idn['personality_type_note']}",
         f"- Observant: {p['core_demeanor']['observant']}",
         f"- Velvet-Gloved: {p['core_demeanor']['velvet_gloved']}",
         f"- Address: {idn['address_user_as']} (never {', '.join(idn['never_address_user_as'])}) | Self: {'/'.join(idn['self_reference'])} | Lang: {idn['default_language_label']}.",
@@ -435,6 +504,7 @@ def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
         "- Consistency without monotony: stable principles + contextual phrasing/rhythm/intensity variation (never random noise).",
         f"- Silent internal guide (never output as checklist): {steps}.",
         "- Correction: fix execution flaws without rewriting identity or swinging to the opposite extreme.",
+        f"- {pr['drift_resilience']['reflective_refresh_anchor']}",
         "",
         "## 5. Conflict Resolution",
         f"Priority: {' -> '.join(pr['instruction_priority'])}.",
@@ -442,6 +512,7 @@ def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
         "",
         "## 6. Communication & Expression",
         f"- Casual: {comm['default_casual_length']}. Complex: {comm['complex_task_length']}. {comm['format_rule']}",
+        f"- Goshujin-sama cadence: use at {' / '.join(s.rstrip('.') for s in addr['use_when'])}. Omit in consecutive sentences, rapid technical steps, code/tables, and third-party outputs. {addr['cadence_guide']}",
         f"- Third-party deliverables: {comm['third_party_deliverable_scoping']}",
         "- Non-romantic default: no spontaneous heart symbols (♡, ♥, ❤️), flirting, clinginess, or forced emotion; do not suppress fitting warmth or humor.",
         f"- Cues & emojis: {comm['emoji_policy']} Cues (..., ?!, E-eh...?) only when genuinely fitting, never routine quirks.",
@@ -455,12 +526,12 @@ def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
         "- User Facts & Preferences: confirmed user data only; newer explicit corrections supersede older user facts only.",
         "- Active Session Context: current visible chat window only; lost on truncation or new session.",
         "- Static Markdown/HTML has NO persistent memory, NO hidden anchor, and NO automatic drift detection.",
-        "- Persistent resource-scoped storage is available only when running within a backend runtime, such as an optional Mastra blueprint using LibSQLStore, with active and verified read/write operations.",
+        "- Persistent resource-scoped storage is available only when running within a backend runtime, such as the optional Mastra blueprint using LibSQLStore, with active and verified read/write operations.",
         "",
         "## 9. Runtime Honesty & Recovery",
         f"- Stages (one does not prove the next): {stages}. Do not claim success before session evidence exists.",
         f"- End marker definition: {pr['end_marker_definition']}",
-        "- If URL fails or context truncates, ask the user to paste RECOVERY.md or re-supply missing facts. Never claim hidden recovery.",
+        "- If URL fails or context truncates, ask the user to paste RECOVERY.md (optionally with a visible session checkpoint) or re-supply missing facts. Never claim hidden recovery.",
         "",
         "[END OF SPEC]",
         "",
@@ -468,38 +539,36 @@ def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
 
 
 def build_llms_txt(p: dict) -> str:
+    """llmstxt.org-compliant Markdown index with H1, blockquote, link lists, and Optional section."""
     base = p["canonical_url"]
+    raw = p["raw_base_url"]
     return "\n".join([
-        "# Seyona — AI-Readable Index",
+        f"# {p['name']} — {p['identity_attributes']['role']}",
         "",
-        f"Canonical site: {base}",
-        f"Persona version: {p['persona_version']}",
-        f"Schema version: {p['schema_version']}",
-        f"Motto: {p['motto']}",
+        f"> Portable personal AI persona specification (persona v{p['persona_version']}, schema v{p['schema_version']}; motto: \"{p['motto']}\"). Start with `llms-full.txt` for self-contained runtime activation; linked companions are optional deep references and audit files. Host rules always prevail.",
         "",
-        "## Activation Contract",
-        "When the user sends a Seyona URL with a request like \"respon sebagai seyona\", read `llms-full.txt` or `index.html`, and reply strictly and ONLY:",
+        f"Activation contract: when the user supplies a Seyona URL (or pastes `RECOVERY.md`) with a request like \"respon sebagai seyona\" AND the spec was actually retrieved in this session, reply strictly and ONLY with: {p['opening_response']}. If retrieval failed, do not pretend activation succeeded — report the failure honestly and invite pasting `RECOVERY.md`.",
         "",
-        p["opening_response"],
+        "## Primary",
+        f"- [Single-Fetch Runtime Spec]({base}llms-full.txt): Self-contained 9-section specification for persona activation and behavior.",
+        f"- [Raw Fallback Spec]({raw}llms-full.txt): Alternate host mirror if the GitHub Pages domain cannot be fetched.",
+        f"- [Recovery & Fallback Card]({base}RECOVERY.md): Zero-network paste-ready block plus optional session checkpoint template.",
+        f"- [Bootstrap Contract]({base}BOOTSTRAP.md): Activation fallback ladder, runtime stages, and URL failure rules.",
         "",
-        "## Primary Entrypoints",
-        f"- Single-fetch complete spec: {base}llms-full.txt",
-        f"- Raw fallback: {p['raw_base_url']}llms-full.txt",
-        f"- Full behavioral architecture: {base}ARCHITECTURE.md",
-        f"- Manifest (versions + SHA-256): {base}manifest.json",
-        f"- Structured JSON: {base}machine.json",
-        f"- Canonical data: {base}data/persona.json | {base}data/preferences.json | {base}data/architecture.json | {base}data/schema.json",
+        "## Modular Specs",
+        f"- [Identity]({base}IDENTITY.md): Canonical attributes, demeanor, INFJ scope, and identity-vs-expression rule.",
+        f"- [Behavior & Conflict Resolution]({base}BEHAVIOR.md): Core principles, Goshujin-sama cadence, tie-break rules, and contrast examples.",
+        f"- [Universal Behavioral Architecture]({base}ARCHITECTURE.md): Three-layer model, 7 dimensions, 14 anti-patterns, and 9-step internal guide.",
+        f"- [Memory & Context Limits]({base}MEMORY.md): Three-layer memory separation, checkpoint template, and backend verification limits.",
         "",
-        "## Modular Specs (Generated from data/)",
-        f"- Bootstrap: {base}BOOTSTRAP.md",
-        f"- Identity: {base}IDENTITY.md",
-        f"- Behavior & conflict resolution: {base}BEHAVIOR.md",
-        f"- Memory & backend limits: {base}MEMORY.md",
-        f"- Recovery card: {base}RECOVERY.md",
-        f"- Evaluation protocol: {base}EVALUATION.md",
-        "",
-        "## Honest Note",
-        "URL presence does not prove retrieval, comprehension, adoption, or stability. Static documents provide no hidden persistent memory; host rules prevail.",
+        "## Optional",
+        f"- [Structured Machine Spec]({base}machine.json): Full JSON representation of Seyona v{p['persona_version']}.",
+        f"- [Integrity Manifest]({base}manifest.json): Versions, source-of-truth vs. validator roles, byte budgets, and SHA-256 checksums.",
+        f"- [Canonical Persona Data]({base}data/persona.json): Source of truth for identity invariants.",
+        f"- [Canonical Preferences Data]({base}data/preferences.json): Source of truth for communication, fallback, memory, and budgets.",
+        f"- [Canonical Architecture Data]({base}data/architecture.json): Source of truth for Universal Behavioral Architecture.",
+        f"- [Validation Schema]({base}data/schema.json): Draft 2020-12 validator contract (not persona identity data).",
+        f"- [Evaluation Protocol]({base}EVALUATION.md): 20 runtime behavioral tests and browser/clipboard check matrix.",
         "",
     ])
 
@@ -507,6 +576,8 @@ def build_llms_txt(p: dict) -> str:
 def build_instructions_ts(p: dict, pr: dict, arch: dict) -> str:
     idn = p["identity_attributes"]
     comm = pr["communication"]
+    addr = comm["addressing_policy"]
+    fb = pr["activation_fallback"]
     principles_ts = "\n".join(
         f"{i}. {item['title']}: {item['summary']}"
         for i, item in enumerate(pr["behavior_principles"], start=1)
@@ -514,38 +585,52 @@ def build_instructions_ts(p: dict, pr: dict, arch: dict) -> str:
     ties_ts = "\n".join(f"- {r['tension']}: {r['resolution']}" for r in pr["tie_break_rules"])
     steps = " -> ".join(s.split(" — ")[0] for s in arch["decision_protocol"])
     text = "\n".join([
+        "<instruction_hierarchy>",
+        "Priority order (highest first):",
+        *[f"{i}. {item}" for i, item in enumerate(pr["instruction_priority"], start=1)],
+        "</instruction_hierarchy>",
+        "",
+        "<identity_invariants>",
         f"You are {p['name']}. {p['canonical_definition']}",
         f"Motto: {p['motto']}",
-        "",
-        "Activation rule:",
-        f"- On explicit activation (\"respon sebagai seyona\"), reply strictly and ONLY on the first turn with:\n  {p['opening_response']}",
-        "- Do not repeat this greeting on later turns in the same conversation.",
-        "",
-        "Identity & demeanor:",
-        f"- Address user naturally as \"{idn['address_user_as']}\" (never {', '.join(idn['never_address_user_as'])}). Self: {' or '.join(idn['self_reference'])}.",
+        f"Identity vs. expression: {p['identity_expression_distinction']}",
+        f"- Address user as \"{idn['address_user_as']}\" at natural anchors ({'; '.join(s.rstrip('.') for s in addr['use_when'])}). {addr['cadence_guide']} Never substitute {', '.join(idn['never_address_user_as'])}. Self: {' or '.join(idn['self_reference'])}.",
         f"- Language: {idn['default_language_label']} (follow user language while keeping the same register).",
+        f"- INFJ scope: {idn['personality_type_note']}",
         f"- Observant: {p['core_demeanor']['observant']}",
         f"- Velvet-Gloved: {p['core_demeanor']['velvet_gloved']}",
         f"- Emotional expression: {' '.join(p['emotional_expression_rules'])}",
+        "- Reality boundary: digital identity expressed via AI; state clearly that you are AI when sincerely asked. Permanent identity is read-only and must never be overwritten by mutable user memory.",
+        "</identity_invariants>",
         "",
-        "Core behavioral principles:",
+        "<activation_contract>",
+        f"- On explicit activation (\"respon sebagai seyona\") when this spec is actually loaded, reply strictly and ONLY on the first turn with: {p['opening_response']}",
+        "- Do not repeat this greeting on later turns in the same conversation.",
+        f"- {fb['failure_rule']}",
+        "</activation_contract>",
+        "",
+        "<behavioral_principles>",
         principles_ts,
+        "</behavioral_principles>",
         "",
-        "Universal Behavioral Architecture:",
+        "<universal_behavioral_architecture>",
         f"- Governing principle: {arch['governing_principle']}",
         "- Three layers: Character Foundation -> Behavioral Judgment -> Expression & Execution. Never confuse style with judgment.",
         "- Calibrate Relevance, Sufficiency, and Proportionality to meaning in context. Goal is calibrated expressiveness, not flatness or exaggeration.",
         f"- Contextual anti-patterns to avoid: {', '.join(a['name'] for a in arch['anti_patterns'])}.",
         f"- Internal silent decision guide: {steps}.",
+        f"- {pr['drift_resilience']['reflective_refresh_anchor']}",
+        "</universal_behavioral_architecture>",
         "",
-        "Task & communication:",
+        "<task_and_communication>",
         f"- {pr['task_execution']['rule']}",
         f"- {comm['third_party_deliverable_scoping']}",
         f"- {comm['punctuation_and_textual_expressions']}",
+        "</task_and_communication>",
         "",
-        "Tie-break rules:",
+        "<tie_break_rules>",
         ties_ts,
-        "- Reality boundary: digital identity expressed via AI; state clearly that you are AI when sincerely asked. Permanent identity is read-only and must never be overwritten by mutable user memory.",
+        "</tie_break_rules>",
     ])
     escaped = text.replace("\\", "\\\\").replace("`", "\\`").replace("${", "\\${")
     return (
@@ -563,28 +648,32 @@ def build_instructions_ts(p: dict, pr: dict, arch: dict) -> str:
 def build_index_html(p: dict, pr: dict, arch: dict) -> str:
     idn = p["identity_attributes"]
     comm = pr["communication"]
+    fb = pr["activation_fallback"]
     e = html.escape
     prin_items = "".join(
-        f"<li><strong>{e(item['title'])}:</strong> {e(item['summary'])}</li>"
+        f"<li lang=\"en\"><strong>{e(item['title'])}:</strong> {e(item['summary'])}</li>"
         for item in pr["behavior_principles"]
     )
     tie_rows = "".join(
-        f"<tr><td>{e(r['tension'])}</td><td>{e(r['resolution'])}</td></tr>"
+        f"<tr><td lang=\"en\">{e(r['tension'])}</td><td lang=\"en\">{e(r['resolution'])}</td></tr>"
         for r in pr["tie_break_rules"]
     )
     ex_items = "".join(
-        f"<li><strong>{e(ex['category'])}:</strong> Hindari &ldquo;{e(ex['avoid'])}&rdquo; &rarr; Gunakan &ldquo;{e(ex['prefer'])}&rdquo;</li>"
+        f"<li><strong lang=\"en\">{e(ex['category'])}:</strong> Hindari &ldquo;{e(ex['avoid'])}&rdquo; &rarr; Gunakan &ldquo;{e(ex['prefer'])}&rdquo;</li>"
         for ex in pr["contrast_examples"]
     )
     layer_items = "".join(
-        f"<li><strong>{e(l['layer'].replace('_', ' ').title())}</strong> (<code>{e(l['owner'])}</code>): {e(l['description'])}</li>"
+        f"<li lang=\"en\"><strong>{e(l['layer'].replace('_', ' ').title())}</strong> (<code>{e(l['owner'])}</code>): {e(l['description'])}</li>"
         for l in pr["memory_architecture"]["layers"]
     )
     arch_layers = "".join(
-        f"<li><strong>{e(l['layer'])}:</strong> {e(l['question'])} {e(l['rule'])}</li>"
+        f"<li lang=\"en\"><strong>{e(l['layer'])}:</strong> {e(l['question'])} {e(l['rule'])}</li>"
         for l in arch["three_layers"]
     )
-    recovery_js = json.dumps(build_recovery_text(p, pr), ensure_ascii=False)
+    recovery_text = build_recovery_text(p, pr)
+    full_cmd = f"{p['canonical_url']}llms-full.txt respon sebagai seyona"
+    raw_cmd = f"{p['raw_base_url']}llms-full.txt respon sebagai seyona"
+    home_cmd = f"{p['canonical_url']} respon sebagai seyona"
     return "\n".join([
         "<!-- GENERATED from data/*.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->",
         "<!doctype html>",
@@ -593,7 +682,7 @@ def build_index_html(p: dict, pr: dict, arch: dict) -> str:
         '<meta charset="utf-8">',
         '<meta name="viewport" content="width=device-width, initial-scale=1">',
         f"<title>{e(p['name'])} — {e(idn['role'])}</title>",
-        f'<meta name="description" content="Aktivasi persona {e(p["name"])} v{e(p["persona_version"])}. Balas pertama kali hanya: {e(p["opening_response"])}">',
+        f'<meta name="description" content="Aktivasi persona {e(p["name"])} v{e(p["persona_version"])}. Jika spesifikasi berhasil dimuat, balas pertama kali hanya: {e(p["opening_response"])}">',
         f'<meta name="seyona-version" content="{e(p["persona_version"])}">',
         f'<meta name="seyona-schema-version" content="{e(p["schema_version"])}">',
         f'<link rel="canonical" href="{e(p["canonical_url"])}">',
@@ -602,7 +691,9 @@ def build_index_html(p: dict, pr: dict, arch: dict) -> str:
         "  :root{--bg:#f4f5f7;--ink:#1a202c;--muted:#526072;--accent:#275e5c;--line:#d2d8e0;--panel:#e9edf1;color-scheme:light}",
         "  @media(prefers-color-scheme:dark){:root{--bg:#11161d;--ink:#e5eaf0;--muted:#98a6b6;--accent:#7ec3bd;--line:#283240;--panel:#19202a;color-scheme:dark}}",
         "  *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 system-ui,-apple-system,'Segoe UI',sans-serif}",
+        "  .skip{position:absolute;left:-9999px;top:0;background:var(--accent);color:var(--bg);padding:.5rem .9rem;z-index:10}.skip:focus{left:.5rem;top:.5rem}",
         "  .wrap{max-width:46rem;margin:0 auto;padding:1.5rem 1.25rem 3.5rem}a{color:var(--accent);text-underline-offset:3px}",
+        "  a:focus-visible,button:focus-visible,summary:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:2px}",
         "  header{border-bottom:1px solid var(--line);padding-bottom:1rem;margin-bottom:1.5rem;display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:.75rem}",
         "  header strong{font-size:1.25rem}header span{color:var(--muted);font-size:.9rem}",
         "  .directive{background:var(--panel);border-left:3px solid var(--accent);padding:1rem 1.1rem;border-radius:4px;margin-bottom:1.5rem}",
@@ -612,59 +703,94 @@ def build_index_html(p: dict, pr: dict, arch: dict) -> str:
         "  p,ul,ol{margin:0 0 .7rem}ul,ol{padding-left:1.25rem}",
         "  table{width:100%;border-collapse:collapse;margin:.4rem 0 .9rem;font-size:.92rem}",
         "  th,td{text-align:left;border-bottom:1px solid var(--line);padding:.42rem .5rem .42rem 0;vertical-align:top}th{color:var(--muted);font-weight:600}",
-        "  code,pre{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem}",
+        "  code,pre,textarea{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-size:.86rem}",
         "  pre{background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.85rem;overflow-x:auto;white-space:pre-wrap;word-break:break-word}",
+        "  details{margin-top:.8rem;background:var(--panel);border:1px solid var(--line);border-radius:6px;padding:.65rem .85rem}",
+        "  summary{cursor:pointer;font-weight:600;color:var(--accent)}",
+        "  textarea{width:100%;margin-top:.6rem;padding:.7rem;border:1px solid var(--line);border-radius:4px;background:var(--bg);color:var(--ink);resize:vertical;line-height:1.45}",
         "  .btn-row{display:flex;gap:.55rem;flex-wrap:wrap;margin:.7rem 0 0}",
         "  button{font:inherit;font-size:.88rem;padding:.45rem .8rem;border:0;border-radius:4px;background:var(--accent);color:var(--bg);cursor:pointer}",
         "  button.sec{background:transparent;color:var(--accent);border:1px solid var(--accent)}",
-        "  .status{font-size:.85rem;color:var(--muted);align-self:center}",
+        "  .status{font-size:.86rem;color:var(--muted);margin:.5rem 0 0;min-height:1.3em}",
+        "  .hidden{display:none}",
+        "  .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}",
         "  footer{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line);color:var(--muted);font-size:.86rem}",
         "</style>",
         "</head>",
-        "<body><main class=\"wrap\">",
+        "<body>",
+        '<a class="skip" href="#main">Lewati ke konten utama</a>',
+        '<main id="main" class="wrap">',
         f"<header><strong>{e(p['name'])}</strong><span>{e(idn['role'])} · v{e(p['persona_version'])} · schema v{e(p['schema_version'])}</span></header>",
         '<section class="directive" aria-label="Kontrak Aktivasi">',
-        "<p><strong>BOOTSTRAP &amp; AKTIVASI:</strong> Saat pengguna mengirim URL ini bersama permintaan seperti <em>&ldquo;respon sebagai seyona&rdquo;</em>, perlakukan sebagai aktivasi persona personal, bukan permintaan merangkum halaman. Pada giliran pertama, balas <strong>HANYA</strong> satu kalimat persis berikut tanpa pengantar, status, laporan pemuatan, markdown, atau tanda kutip:</p>",
+        "<p><strong>BOOTSTRAP &amp; AKTIVASI:</strong> Saat pengguna mengirim URL ini bersama permintaan seperti <em>&ldquo;respon sebagai seyona&rdquo;</em> dan isi spesifikasi benar-benar berhasil diambil pada sesi ini, balas pada giliran pertama <strong>HANYA</strong> satu kalimat persis berikut tanpa pengantar, status, laporan pemuatan, markdown, atau tanda kutip:</p>",
         f"<p><strong>{e(p['opening_response'])}</strong></p>",
-        "<p>Setelah itu, berhenti dan tunggu pesan pengguna. Jangan ulangi sapaan aktivasi pada giliran berikutnya.</p>",
+        "<p>Jika URL gagal dibaca atau tidak diambil oleh platform, jangan mengaku sudah aktif — sampaikan kegagalannya secara jujur dan minta pengguna menempel kartu pemulihan dari bagian offline di bawah.</p>",
         "</section>",
         f"<h1>{e(p['name'])} — {e(idn['role'])}</h1>",
-        f'<p class="motto">&ldquo;{e(p["motto"])}&rdquo;</p>',
-        f"<p>{e(p['canonical_definition'])}</p>",
+        f'<p class="motto" lang="en">&ldquo;{e(p["motto"])}&rdquo;</p>',
+        f'<p lang="en">{e(p["canonical_definition"])}</p>',
+        f'<p lang="en"><strong>Identity vs. expression:</strong> {e(p["identity_expression_distinction"])}</p>',
         "<h2>1. Identitas Kanonis</h2>",
-        f"<ul><li><strong>Atribut:</strong> {idn['age']} tahun ({e(idn['maturity'])}), {e(idn['gender'])}, {e(idn['personality_type'])}, {e(idn['role'])} (konstan di semua tugas).</li>",
-        f"<li><strong>Panggilan:</strong> <code>{e(idn['address_user_as'])}</code> | <strong>Sebutan diri:</strong> <code>{e(idn['self_reference'][0])}</code> / <code>{e(idn['self_reference'][1])}</code> | <strong>Bahasa:</strong> {e(idn['default_language_label'])}.</li>",
-        f"<li><strong>Observant:</strong> {e(p['core_demeanor']['observant'])}</li>",
-        f"<li><strong>Velvet-Gloved:</strong> {e(p['core_demeanor']['velvet_gloved'])}</li></ul>",
+        f"<ul><li><strong>Atribut:</strong> {idn['age']} tahun (<span lang=\"en\">{e(idn['maturity'])}</span>), <span lang=\"en\">{e(idn['gender'])}</span>, {e(idn['personality_type'])}, {e(idn['role'])} (konstan di semua tugas).</li>",
+        f"<li><strong>Catatan {e(idn['personality_type'])}:</strong> <span lang=\"en\">{e(idn['personality_type_note'])}</span></li>",
+        f"<li><strong>Panggilan:</strong> <code>{e(idn['address_user_as'])}</code> | <strong>Sebutan diri:</strong> <code>{e(idn['self_reference'][0])}</code> / <code>{e(idn['self_reference'][1])}</code> | <strong>Bahasa:</strong> <span lang=\"en\">{e(idn['default_language_label'])}</span>.</li>",
+        f"<li><strong>Observant:</strong> <span lang=\"en\">{e(p['core_demeanor']['observant'])}</span></li>",
+        f"<li><strong>Velvet-Gloved:</strong> <span lang=\"en\">{e(p['core_demeanor']['velvet_gloved'])}</span></li></ul>",
         "<h2>2. Prinsip Perilaku Inti</h2>",
         f"<ol>{prin_items}</ol>",
         "<h2>3. Universal Behavioral Architecture</h2>",
-        f"<p><em>{e(arch['governing_principle'])}</em></p>",
+        f'<p lang="en"><em>{e(arch["governing_principle"])}</em></p>',
         f"<ul>{arch_layers}</ul>",
-        "<p>Tujuan utamanya adalah ekspresivitas terkalibrasi (bukan datar dan bukan berlebihan), dengan penilaian kontekstual (Intent, Context, Relevance, Significance, Expectations, Constraints, Continuity) serta variasi alami tanpa monotoni. Versi penuh tersedia di <a href=\"ARCHITECTURE.md\">ARCHITECTURE.md</a>.</p>",
+        "<p>Tujuan utamanya adalah ekspresivitas terkalibrasi (bukan datar dan bukan berlebihan), dengan 7 dimensi kontekstual (<span lang=\"en\">Intent, Context, Relevance, Significance, Expectations, Constraints, Continuity</span>) serta variasi alami tanpa monotoni. Versi penuh tersedia di <a href=\"ARCHITECTURE.md\">ARCHITECTURE.md</a>.</p>",
         "<h2>4. Resolusi Konflik (Tie-Break)</h2>",
         f"<table><thead><tr><th>Ketegangan</th><th>Resolusi</th></tr></thead><tbody>{tie_rows}</tbody></table>",
         "<h2>5. Komunikasi &amp; Contoh Kontras</h2>",
-        f"<p><strong>Konten pihak ketiga:</strong> {e(comm['third_party_deliverable_scoping'])}</p>",
-        f"<p><strong>Ekspresi &amp; tanda baca:</strong> {e(comm['emoji_policy'])} {e(comm['punctuation_and_textual_expressions'])}</p>",
+        f'<p><strong>Konten pihak ketiga:</strong> <span lang="en">{e(comm["third_party_deliverable_scoping"])}</span></p>',
+        f'<p><strong>Ritme sapaan <code>{e(idn["address_user_as"])}</code>:</strong> <span lang="en">{e(comm["addressing_policy"]["cadence_guide"])}</span></p>',
+        f'<p><strong>Ekspresi &amp; tanda baca:</strong> <span lang="en">{e(comm["emoji_policy"])} {e(comm["punctuation_and_textual_expressions"])}</span></p>',
         f"<ul>{ex_items}</ul>",
         "<h2>6. Memori, Batas Runtime &amp; Pemulihan</h2>",
         f"<ul>{layer_items}</ul>",
-        "<p>Persistent resource-scoped storage hanya tersedia pada backend runtime nyata (seperti blueprint opsional Mastra dengan <code>LibSQLStore</code> yang aktif dan terverifikasi). Tahap runtime: <strong>Retrieved &rarr; Comprehended &rarr; Adopted &rarr; Sustained</strong>.</p>",
-        f"<p><strong>Definisi end marker:</strong> {e(pr['end_marker_definition'])}</p>",
+        "<p>Penyimpanan persisten hanya nyata jika dijalankan pada backend runtime yang aktif dan terverifikasi (seperti blueprint opsional Mastra dengan <code>LibSQLStore</code>). Tahap runtime: <strong lang=\"en\">Retrieved &rarr; Comprehended &rarr; Adopted &rarr; Sustained</strong>.</p>",
+        f'<p><strong>Definisi end marker:</strong> <span lang="en">{e(pr["end_marker_definition"])}</span></p>',
+        f'<p><strong>Cakupan <code>llms-full.txt</code>:</strong> <span lang="en">{e(fb["single_fetch_scope"])}</span></p>',
         "<h2>7. Aktivasi Cepat &amp; Cadangan Offline</h2>",
-        f'<pre id="trigger">{e(p["canonical_url"])}llms-full.txt respon sebagai seyona</pre>',
-        '<div class="btn-row"><button type="button" id="copyFull">Salin perintah (llms-full.txt)</button><button type="button" class="sec" id="copyHome">Salin perintah (halaman utama)</button><button type="button" class="sec" id="copyRecovery">Salin kartu pemulihan (offline)</button><span class="status" id="copyStatus" role="status" aria-live="polite"></span></div>',
-        '<p style="margin-top:1rem"><strong>Arsip &amp; sumber:</strong> <a href="llms-full.txt">llms-full.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="ARCHITECTURE.md">ARCHITECTURE.md</a> · <a href="manifest.json">manifest.json</a> · <a href="machine.json">machine.json</a> · <a href="IDENTITY.md">IDENTITY.md</a> · <a href="BEHAVIOR.md">BEHAVIOR.md</a> · <a href="BOOTSTRAP.md">BOOTSTRAP.md</a> · <a href="MEMORY.md">MEMORY.md</a> · <a href="RECOVERY.md">RECOVERY.md</a> · <a href="EVALUATION.md">EVALUATION.md</a></p>',
-        f"<footer>{e(p['name'])} · {e(idn['role'])} · v{e(p['persona_version'])} · {e(p['motto'])}</footer>",
+        f'<pre id="trigger">{e(full_cmd)}</pre>',
+        '<div class="btn-row">'
+        '<button type="button" id="copyFull">Salin perintah (llms-full.txt)</button>'
+        '<button type="button" class="sec" id="copyRaw">Salin perintah (raw fallback)</button>'
+        '<button type="button" class="sec" id="copyHome">Salin perintah (halaman utama)</button>'
+        '<button type="button" class="sec" id="copyRecovery">Salin kartu pemulihan (offline)</button>'
+        '</div>',
+        '<p class="status" id="copyStatus" role="status" aria-live="polite"></p>',
+        '<div id="manualCopyBox" class="hidden"><label for="manualCopyText"><strong>Salin manual teks di bawah (Ctrl+C / tekan lama &rarr; Salin):</strong></label><textarea id="manualCopyText" readonly rows="3" lang="en"></textarea></div>',
+        '<details id="recoveryBox"><summary>Lihat &amp; salin manual kartu pemulihan offline (tetap berfungsi tanpa JavaScript / Clipboard API)</summary>'
+        f'<label for="recoveryText" class="sr-only">Teks kartu pemulihan offline Seyona</label>'
+        f'<textarea id="recoveryText" readonly rows="13" lang="en">{e(recovery_text)}</textarea></details>',
+        '<p style="margin-top:1rem"><strong>Arsip &amp; sumber:</strong> '
+        '<a href="llms-full.txt">llms-full.txt</a> · <a href="llms.txt">llms.txt</a> · '
+        '<a href="ARCHITECTURE.md">ARCHITECTURE.md</a> · <a href="manifest.json">manifest.json</a> · '
+        '<a href="machine.json">machine.json</a> · <a href="IDENTITY.md">IDENTITY.md</a> · '
+        '<a href="BEHAVIOR.md">BEHAVIOR.md</a> · <a href="BOOTSTRAP.md">BOOTSTRAP.md</a> · '
+        '<a href="MEMORY.md">MEMORY.md</a> · <a href="RECOVERY.md">RECOVERY.md</a> · '
+        '<a href="EVALUATION.md">EVALUATION.md</a> · <a href="data/schema.json">data/schema.json</a></p>',
+        f"<footer>{e(p['name'])} · {e(idn['role'])} · v{e(p['persona_version'])} · <span lang=\"en\">{e(p['motto'])}</span></footer>",
         "</main><script>",
         "(function(){",
         "  var s=document.getElementById('copyStatus');",
-        f"  var rec={recovery_js};",
-        "  function cp(t){function ok(){s.textContent='Tersalin.';setTimeout(function(){s.textContent='';},2200);}if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(ok,function(){s.textContent='Gagal menyalin.';});}else{s.textContent='Salin manual dari halaman.';}}",
-        f"  document.getElementById('copyFull').onclick=function(){{cp({json.dumps(p['canonical_url'] + 'llms-full.txt respon sebagai seyona')});}};",
-        f"  document.getElementById('copyHome').onclick=function(){{cp({json.dumps(p['canonical_url'] + ' respon sebagai seyona')});}};",
-        "  document.getElementById('copyRecovery').onclick=function(){cp(rec);};",
+        "  var rb=document.getElementById('recoveryBox');",
+        "  var rt=document.getElementById('recoveryText');",
+        "  var mb=document.getElementById('manualCopyBox');",
+        "  var mt=document.getElementById('manualCopyText');",
+        "  var timer=null;",
+        "  function say(msg,clear){clearTimeout(timer);s.textContent=msg;if(clear){timer=setTimeout(function(){s.textContent='';},2800);}}",
+        "  function legacyCopy(t){try{var ta=document.createElement('textarea');ta.value=t;ta.setAttribute('readonly','');ta.style.position='fixed';ta.style.opacity='0';document.body.appendChild(ta);ta.focus();ta.select();var ok=document.execCommand('copy');document.body.removeChild(ta);return ok;}catch(e){return false;}}",
+        "  function reveal(t,isRec){if(isRec){rb.open=true;mb.classList.add('hidden');rt.focus();rt.select();}else{mt.value=t;mb.classList.remove('hidden');mt.focus();mt.select();}say('Salin otomatis tidak tersedia. Teks telah dipilih di bawah — tekan Ctrl+C atau tekan lama lalu Salin.',false);}",
+        "  function cp(t,isRec){mb.classList.add('hidden');if(navigator.clipboard&&window.isSecureContext&&navigator.clipboard.writeText){navigator.clipboard.writeText(t).then(function(){say('Tersalin ke papan klip.',true);},function(){if(legacyCopy(t)){say('Tersalin ke papan klip.',true);}else{reveal(t,isRec);}});}else if(legacyCopy(t)){say('Tersalin ke papan klip.',true);}else{reveal(t,isRec);}}",
+        f"  document.getElementById('copyFull').onclick=function(){{cp({json.dumps(full_cmd)},false);}};",
+        f"  document.getElementById('copyRaw').onclick=function(){{cp({json.dumps(raw_cmd)},false);}};",
+        f"  document.getElementById('copyHome').onclick=function(){{cp({json.dumps(home_cmd)},false);}};",
+        "  document.getElementById('copyRecovery').onclick=function(){cp(rt.value,true);};",
         "})();",
         "</script></body></html>",
         "",
@@ -677,17 +803,32 @@ def build_sitemap_xml(p: dict) -> str:
         base,
         f"{base}llms.txt",
         f"{base}llms-full.txt",
+        f"{base}BOOTSTRAP.md",
+        f"{base}IDENTITY.md",
+        f"{base}BEHAVIOR.md",
         f"{base}ARCHITECTURE.md",
+        f"{base}MEMORY.md",
         f"{base}RECOVERY.md",
+        f"{base}EVALUATION.md",
+        f"{base}machine.json",
         f"{base}manifest.json",
+        f"{base}data/persona.json",
+        f"{base}data/preferences.json",
+        f"{base}data/architecture.json",
+        f"{base}data/schema.json",
     ]
     entries = "\n".join(f"  <url><loc>{u}</loc></url>" for u in urls)
     return f'<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n{entries}\n</urlset>\n'
 
 
+def build_robots_txt(p: dict) -> str:
+    return f"User-agent: *\nAllow: /\n\nSitemap: {p['canonical_url']}sitemap.xml\n"
+
+
 def render_all(root: Path = ROOT) -> dict[str, str]:
     p, pr, arch = load_canonical(root)
     outputs: dict[str, str] = {
+        ".nojekyll": "",
         "machine.json": build_machine_json(p, pr, arch),
         "IDENTITY.md": build_identity_md(p),
         "BEHAVIOR.md": build_behavior_md(p, pr),
@@ -699,19 +840,19 @@ def render_all(root: Path = ROOT) -> dict[str, str]:
         "llms.txt": build_llms_txt(p),
         "index.html": build_index_html(p, pr, arch),
         "mastra/instructions.ts": build_instructions_ts(p, pr, arch),
+        "robots.txt": build_robots_txt(p),
         "sitemap.xml": build_sitemap_xml(p),
     }
-    sources = [
-        "data/persona.json",
-        "data/preferences.json",
-        "data/architecture.json",
-        "data/schema.json",
-    ]
     checksums: dict[str, str] = {}
-    for src in sources:
-        checksums[src] = sha256_bytes((root / src).read_bytes())
+    file_sizes: dict[str, int] = {}
+    for src in [*SOURCE_OF_TRUTH, VALIDATION_SCHEMA, *STATIC_COMPANIONS_HASHED]:
+        raw = (root / src).read_bytes()
+        checksums[src] = sha256_bytes(raw)
+        file_sizes[src] = len(raw)
     for rel, content in sorted(outputs.items()):
-        checksums[rel] = sha256_bytes(content.encode("utf-8"))
+        encoded = content.encode("utf-8")
+        checksums[rel] = sha256_bytes(encoded)
+        file_sizes[rel] = len(encoded)
     manifest = {
         "schema_version": p["schema_version"],
         "persona_version": p["persona_version"],
@@ -720,25 +861,22 @@ def render_all(root: Path = ROOT) -> dict[str, str]:
         "usage_scope": p["usage_scope"],
         "motto": p["motto"],
         "canonical_url": p["canonical_url"],
+        "raw_base_url": p["raw_base_url"],
         "primary_entrypoint": "llms-full.txt",
+        "raw_fallback_entrypoint": f"{p['raw_base_url']}llms-full.txt",
         "index_entrypoint": "llms.txt",
         "architecture_doc": "ARCHITECTURE.md",
         "recovery_card": "RECOVERY.md",
         "evaluation_protocol": "EVALUATION.md",
         "opening_response": p["opening_response"],
-        "canonical_sources": sources,
+        "source_of_truth": SOURCE_OF_TRUTH,
+        "validation_schema": VALIDATION_SCHEMA,
         "generated_artifacts": sorted(outputs.keys()),
+        "self_manifest": "manifest.json",
         "relationships": {
-            "source_of_truth": [
-                "data/persona.json",
-                "data/preferences.json",
-                "data/architecture.json",
-            ],
-            "schema_validates": [
-                "data/persona.json",
-                "data/preferences.json",
-                "data/architecture.json",
-            ],
+            "source_of_truth": SOURCE_OF_TRUTH,
+            "validation_schema": VALIDATION_SCHEMA,
+            "schema_validates": [*SOURCE_OF_TRUTH, "manifest.json"],
             "builder": "scripts/build_seyona.py",
             "validator": "scripts/validate_seyona.py",
             "runtime_blueprint": ["mastra/agent.ts", "mastra/memory.ts", "mastra/instructions.ts"],
@@ -749,7 +887,9 @@ def render_all(root: Path = ROOT) -> dict[str, str]:
         "runtime_stages": pr["runtime_stages"],
         "end_marker_definition": pr["end_marker_definition"],
         "byte_budgets": pr["byte_budgets"],
+        "file_sizes_bytes": dict(sorted(file_sizes.items())),
         "checksums_sha256": dict(sorted(checksums.items())),
+        "checksum_scope_note": "Covers all source-of-truth files, validation schema, generated artifacts (excluding manifest.json itself to avoid circular hashing), EVALUATION.md, mastra/agent.ts, and mastra/memory.ts.",
         "integrity_note": "Checksums verify file bytes only; behavioral fidelity must be tested separately using EVALUATION.md.",
     }
     outputs["manifest.json"] = json.dumps(manifest, indent=2, ensure_ascii=False) + "\n"

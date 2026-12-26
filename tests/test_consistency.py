@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
-"""Unit and semantic consistency tests for Seyona-Personal-Maid (v2.2.0)."""
+"""Unit, schema, and semantic consistency tests for Seyona-Personal-Maid (v2.3.0)."""
 from __future__ import annotations
 
+import copy
+import html
 import json
+import re
 import sys
 import unittest
 from pathlib import Path
@@ -10,6 +13,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
 import build_seyona  # noqa: E402
+import validate_seyona  # noqa: E402
 
 
 class TestSeyonaConsistency(unittest.TestCase):
@@ -18,6 +22,7 @@ class TestSeyonaConsistency(unittest.TestCase):
         cls.persona = json.loads((ROOT / "data/persona.json").read_text(encoding="utf-8"))
         cls.prefs = json.loads((ROOT / "data/preferences.json").read_text(encoding="utf-8"))
         cls.arch = json.loads((ROOT / "data/architecture.json").read_text(encoding="utf-8"))
+        cls.schema = json.loads((ROOT / "data/schema.json").read_text(encoding="utf-8"))
         cls.outputs = build_seyona.render_all(ROOT)
 
     def test_build_is_deterministic(self) -> None:
@@ -28,6 +33,37 @@ class TestSeyonaConsistency(unittest.TestCase):
         self.assertEqual(self.persona["persona_version"], self.prefs["persona_version"])
         self.assertEqual(self.persona["persona_version"], self.arch["persona_version"])
         self.assertEqual(self.persona["schema_version"], self.arch["schema_version"])
+        self.assertEqual(self.persona["schema_version"], self.schema["schema_version"])
+
+    def test_strict_schema_rejects_bad_types_and_extra_keys(self) -> None:
+        bad_persona = copy.deepcopy(self.persona)
+        bad_persona["identity_attributes"]["age"] = "26"
+        bad_persona["unexpected_field"] = True
+        errs: list[str] = []
+        validate_seyona.validate_json_schema(
+            bad_persona, {"$ref": "#/$defs/persona"}, self.schema, "persona.json", errs
+        )
+        self.assertTrue(any("age" in e and "integer" in e for e in errs), errs)
+        self.assertTrue(any("unexpected_field" in e for e in errs), errs)
+
+    def test_strict_schema_rejects_duplicate_array_items_and_bad_url(self) -> None:
+        bad_persona = copy.deepcopy(self.persona)
+        bad_persona["character_traits"].append(bad_persona["character_traits"][0])
+        bad_persona["canonical_url"] = "http://insecure.example/"
+        errs: list[str] = []
+        validate_seyona.validate_json_schema(
+            bad_persona, {"$ref": "#/$defs/persona"}, self.schema, "persona.json", errs
+        )
+        self.assertTrue(any("duplicate item" in e for e in errs), errs)
+        self.assertTrue(any("canonical_url" in e for e in errs), errs)
+
+    def test_source_of_truth_separate_from_validation_schema(self) -> None:
+        manifest = json.loads(self.outputs["manifest.json"])
+        machine = json.loads(self.outputs["machine.json"])
+        self.assertEqual(manifest["source_of_truth"], machine["source_of_truth"])
+        self.assertEqual(manifest["validation_schema"], "data/schema.json")
+        self.assertNotIn("data/schema.json", manifest["source_of_truth"])
+        self.assertIn("data/schema.json", manifest["checksums_sha256"])
 
     def test_canonical_identity_not_optional(self) -> None:
         idn = self.persona["identity_attributes"]
@@ -35,9 +71,21 @@ class TestSeyonaConsistency(unittest.TestCase):
         self.assertEqual(idn["gender"], "female")
         self.assertEqual(idn["personality_type"], "INFJ")
         self.assertTrue(idn["role_is_constant_across_all_tasks"])
+        self.assertIn("not a clinical diagnosis", idn["personality_type_note"].lower())
+        self.assertIn("not a mandate to force", idn["personality_type_note"].lower())
         self.assertIn("observant", self.persona["core_demeanor"])
         self.assertIn("velvet_gloved", self.persona["core_demeanor"])
         self.assertNotIn("optional_flavor_metadata", self.outputs["machine.json"])
+
+    def test_identity_expression_distinction_and_addressing_cadence(self) -> None:
+        dist = self.persona["identity_expression_distinction"]
+        for rel in ("IDENTITY.md", "BEHAVIOR.md", "RECOVERY.md", "llms-full.txt", "index.html", "mastra/instructions.ts"):
+            content = html.unescape(self.outputs[rel]) if rel.endswith(".html") else self.outputs[rel]
+            self.assertIn(dist, content)
+        addr = self.prefs["communication"]["addressing_policy"]
+        self.assertGreaterEqual(len(addr["use_when"]), 3)
+        self.assertGreaterEqual(len(addr["omit_when"]), 3)
+        self.assertIn("0-2", addr["cadence_guide"])
 
     def test_banned_ambiguous_traits_removed(self) -> None:
         for trait in self.persona["deprecated_or_banned_traits"]:
@@ -49,27 +97,54 @@ class TestSeyonaConsistency(unittest.TestCase):
     def test_motto_and_opening_propagated(self) -> None:
         motto = "Gentle, but never submissive."
         self.assertEqual(self.persona["motto"], motto)
-        for rel in ("IDENTITY.md", "llms-full.txt", "index.html", "RECOVERY.md", "mastra/instructions.ts", "machine.json"):
+        for rel in ("IDENTITY.md", "llms-full.txt", "llms.txt", "index.html", "RECOVERY.md", "mastra/instructions.ts", "machine.json"):
             self.assertIn(motto, self.outputs[rel])
         opening = self.persona["opening_response"]
         for rel in ("BOOTSTRAP.md", "RECOVERY.md", "llms.txt", "llms-full.txt", "index.html", "mastra/instructions.ts"):
             self.assertIn(opening, self.outputs[rel])
 
-    def test_non_romantic_and_third_party_rules_present(self) -> None:
-        full = self.outputs["llms-full.txt"].lower()
-        self.assertIn("romantic", full)
-        self.assertIn("third-party", full)
-        self.assertIn("heart symbols", full)
+    def test_activation_fallback_and_llms_txt_spec(self) -> None:
+        full = self.outputs["llms-full.txt"]
+        self.assertIn("raw.githubusercontent.com", full)
+        self.assertIn("do NOT output the normal activation greeting", full)
+        self.assertIn("self-contained for runtime persona activation", full)
+        llms = self.outputs["llms.txt"]
+        self.assertTrue(llms.startswith("# Seyona"))
+        self.assertIn("\n> ", llms)
+        self.assertIn("## Primary", llms)
+        self.assertIn("## Optional", llms)
+        self.assertIn("](https://raw.githubusercontent.com/", llms)
 
-    def test_memory_layer_separation_and_backend_note(self) -> None:
+    def test_index_html_recovery_parity_fallback_and_lang(self) -> None:
+        page = self.outputs["index.html"]
+        expected_rec = build_seyona.build_recovery_text(self.persona, self.prefs)
+        m = re.search(r'<textarea id="recoveryText"[^>]*>(.*?)</textarea>', page, re.DOTALL)
+        self.assertIsNotNone(m)
+        self.assertEqual(html.unescape(m.group(1)), expected_rec)
+        self.assertNotIn("var rec=", page)
+        self.assertIn("legacyCopy(", page)
+        self.assertIn("reveal(", page)
+        self.assertIn('id="copyRaw"', page)
+        self.assertIn('lang="en"', page)
+
+    def test_deployment_hygiene_files_generated(self) -> None:
+        self.assertIn(".nojekyll", self.outputs)
+        self.assertEqual(self.outputs[".nojekyll"], "")
+        self.assertIn("Sitemap: https://theta-archelia.github.io/Seyona-Personal-Maid/sitemap.xml", self.outputs["robots.txt"])
+        self.assertIn("data/schema.json", self.outputs["sitemap.xml"])
+        self.assertIn("EVALUATION.md", self.outputs["sitemap.xml"])
+
+    def test_mastra_v1_libsql_id_and_memory_layers(self) -> None:
         layers = [l["layer"] for l in self.prefs["memory_architecture"]["layers"]]
         self.assertEqual(
             layers,
             ["permanent_identity", "user_facts_and_preferences", "active_session_context"],
         )
         self.assertIn("permanent_identity", self.outputs["MEMORY.md"].lower().replace(" ", "_"))
-        self.assertIn("LibSQLStore", (ROOT / "mastra/memory.ts").read_text(encoding="utf-8"))
+        mem_ts = (ROOT / "mastra/memory.ts").read_text(encoding="utf-8")
+        self.assertRegex(mem_ts, r"new LibSQLStore\(\s*\{[^}]*\bid\s*:")
         self.assertIn("actively deployed and verified", self.outputs["MEMORY.md"])
+        self.assertIn("<instruction_hierarchy>", self.outputs["mastra/instructions.ts"])
 
     def test_three_layers_and_seven_dimensions(self) -> None:
         self.assertEqual(len(self.arch["three_layers"]), 3)
@@ -111,6 +186,11 @@ class TestSeyonaConsistency(unittest.TestCase):
     def test_no_awkward_mastra_phrasing(self) -> None:
         for rel in ("llms-full.txt", "MEMORY.md", "index.html"):
             self.assertNotIn("optional mastra/ blueprint", self.outputs[rel].lower())
+
+    def test_exact_case_stale_check_has_no_false_positive(self) -> None:
+        errs: list[str] = []
+        validate_seyona.check_exact_case_stale_paths(ROOT, errs)
+        self.assertEqual(errs, [])
 
 
 if __name__ == "__main__":
