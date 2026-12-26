@@ -1,5 +1,5 @@
 /**
- * Optional Mastra Working Memory configuration for Seyona (persona v2.2.0).
+ * Optional Mastra v1 Working Memory configuration for Seyona (persona v2.3.0).
  *
  * Three-layer separation:
  * 1. Permanent Identity  -> read-only in ./instructions.ts (generated from data/*.json).
@@ -8,9 +8,10 @@
  *                           corrections supersede older user facts (user data only).
  * 3. Active Session      -> current conversation window (lastMessages) + active task state.
  *
- * Persistent resource-scoped storage is available only when running within a backend
- * runtime, such as this optional Mastra blueprint using LibSQLStore, with its database
- * connection, read/write operations, and resource scoping actively deployed and verified.
+ * Mastra v1 note: LibSQLStore requires an explicit unique `id`.
+ * Status: Reference blueprint only — database creation, read/write, resource isolation,
+ * and restart persistence are UNVERIFIED until deployed and tested in a Node runtime
+ * (see ./README.md).
  */
 import { Memory } from "@mastra/memory";
 import { LibSQLStore } from "@mastra/libsql";
@@ -26,10 +27,14 @@ export const SEYONA_WORKING_MEMORY_TEMPLATE = `# User Facts & Preferences (expli
 - Unverified Claims (do not state as fact):
 `;
 
+export const seyonaStorage = new LibSQLStore({
+  id: "seyona-memory-storage",
+  url: process.env.SEYONA_DB_URL ?? "file:./seyona-memory.db",
+  authToken: process.env.SEYONA_DB_AUTH_TOKEN,
+});
+
 export const seyonaMemory = new Memory({
-  storage: new LibSQLStore({
-    url: "file:./seyona-memory.db",
-  }),
+  storage: seyonaStorage,
   options: {
     lastMessages: 12,
     workingMemory: {

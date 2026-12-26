@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://theta-archelia.github.io/Seyona-Personal-Maid/sitemap.xml
