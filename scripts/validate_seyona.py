@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic schema, sync, checksum, budget, link, and semantic validator for Seyona (v2.3.0)."""
+"""Deterministic schema, sync, checksum, budget, link, and semantic validator for Seyona (v2.3.1)."""
 from __future__ import annotations
 
 import hashlib
@@ -72,7 +72,17 @@ EXPECTED_LLMS_FULL_SECTIONS = [
     "## 9. Runtime Honesty & Recovery",
 ]
 
+EXPECTED_MEMORY_LAYERS = [
+    "permanent_identity",
+    "user_facts_and_preferences",
+    "active_session_context",
+]
+
 HEART_OR_EMOJI_RE = re.compile(r"[\u2661\u2665\u2764\U0001F300-\U0001FAFF]")
+
+
+def _read_utf8_raw(path: Path) -> str:
+    return path.read_bytes().decode("utf-8")
 
 
 def sha256_file(path: Path) -> str:
@@ -80,15 +90,7 @@ def sha256_file(path: Path) -> str:
 
 
 def load_json_strict(path: Path) -> Any:
-    def reject_duplicates(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
-        obj: dict[str, Any] = {}
-        for key, value in pairs:
-            if key in obj:
-                raise ValueError(f"Duplicate JSON key '{key}' in {path}")
-            obj[key] = value
-        return obj
-
-    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=reject_duplicates)
+    return build_seyona.load_json_strict(path)
 
 
 def _matches_type(value: Any, expected: str) -> bool:
@@ -169,6 +171,9 @@ def validate_json_schema(
     if isinstance(value, dict):
         if "minProperties" in node and len(value) < node["minProperties"]:
             errors.append(f"SCHEMA: {path} has {len(value)} properties < minProperties {node['minProperties']}")
+        if "propertyNames" in node:
+            for key in value:
+                validate_json_schema(key, node["propertyNames"], root_schema, f"{path}.<key:{key}>", errors)
         for req in node.get("required", []):
             if req not in value:
                 errors.append(f"SCHEMA: {path} missing required property '{req}'")
@@ -184,6 +189,26 @@ def validate_json_schema(
                 validate_json_schema(prop_val, addl, root_schema, sub_path, errors)
 
 
+def _assert_unique_keys(items: list[dict], field: str, label: str, errors: list[str]) -> None:
+    vals = [item.get(field) for item in items]
+    if len(vals) != len(set(vals)):
+        errors.append(f"SEMANTIC: duplicate '{field}' values in {label}: {vals}")
+
+
+def _check_safe_local_file(root: Path, rel: str, source: str, errors: list[str]) -> None:
+    clean = rel.split("#", 1)[0].split("?", 1)[0]
+    if not clean:
+        return
+    resolved = (root / clean).resolve()
+    try:
+        resolved.relative_to(root.resolve())
+    except ValueError:
+        errors.append(f"PATH TRAVERSAL in {source}: {rel}")
+        return
+    if not resolved.is_file():
+        errors.append(f"BROKEN LINK in {source}: {rel}")
+
+
 def check_schema_and_semantics(
     persona: dict,
     prefs: dict,
@@ -193,10 +218,14 @@ def check_schema_and_semantics(
     schema: dict,
     errors: list[str],
 ) -> None:
-    validate_json_schema(persona, {"$ref": "#/$defs/persona"}, schema, "persona.json", errors)
-    validate_json_schema(prefs, {"$ref": "#/$defs/preferences"}, schema, "preferences.json", errors)
-    validate_json_schema(arch, {"$ref": "#/$defs/architecture"}, schema, "architecture.json", errors)
-    validate_json_schema(manifest, {"$ref": "#/$defs/manifest"}, schema, "manifest.json", errors)
+    for name, obj in (
+        ("persona", persona),
+        ("preferences", prefs),
+        ("architecture", arch),
+        ("machine", machine),
+        ("manifest", manifest),
+    ):
+        validate_json_schema(obj, {"$ref": f"#/$defs/{name}"}, schema, f"{name}.json", errors)
 
     # Optional cross-check with third-party jsonschema if installed in the environment
     try:
@@ -208,6 +237,7 @@ def check_schema_and_semantics(
             ("persona", persona),
             ("preferences", prefs),
             ("architecture", arch),
+            ("machine", machine),
             ("manifest", manifest),
         ):
             sub_schema = {
@@ -230,7 +260,21 @@ def check_schema_and_semantics(
     if pv == sv:
         errors.append("persona_version and schema_version must remain distinct")
 
-    # Cross-field semantic checks
+    # Cross-field uniqueness & ordering checks
+    tiers = [t["tier"] for t in prefs["activation_fallback"]["tiers"]]
+    if tiers != list(range(1, len(tiers) + 1)):
+        errors.append(f"SEMANTIC: activation_fallback.tiers must be sequential starting at 1, got {tiers}")
+    layer_names = [l["layer"] for l in prefs["memory_architecture"]["layers"]]
+    if layer_names != EXPECTED_MEMORY_LAYERS:
+        errors.append(f"SEMANTIC: memory_architecture.layers must be {EXPECTED_MEMORY_LAYERS}, got {layer_names}")
+    _assert_unique_keys(prefs["behavior_principles"], "id", "behavior_principles", errors)
+    _assert_unique_keys(prefs["tie_break_rules"], "tension", "tie_break_rules", errors)
+    _assert_unique_keys(arch["three_layers"], "layer", "architecture.three_layers", errors)
+    _assert_unique_keys(arch["contextual_dimensions"], "name", "architecture.contextual_dimensions", errors)
+    _assert_unique_keys(arch["calibration_criteria"], "name", "architecture.calibration_criteria", errors)
+    _assert_unique_keys(arch["anti_patterns"], "name", "architecture.anti_patterns", errors)
+
+    # Cross-field persona/content invariants
     idn = persona["identity_attributes"]
     traits = set(persona["character_traits"])
     banned = set(persona["deprecated_or_banned_traits"])
@@ -273,22 +317,39 @@ def check_schema_and_semantics(
 
 def check_links_and_html(root: Path, persona: dict, prefs: dict, errors: list[str]) -> None:
     base = persona["canonical_url"]
-    index_text = (root / "index.html").read_text(encoding="utf-8")
+    pv = persona["persona_version"]
+    sv = persona["schema_version"]
+    index_text = _read_utf8_raw(root / "index.html")
 
-    # Verify relative href links in index.html exist locally
-    for match in re.finditer(r'href="([^"#]+)"', index_text):
+    # Check meta version tags in index.html
+    m_pv = re.search(r'<meta name="seyona-version" content="([^"]+)">', index_text)
+    m_sv = re.search(r'<meta name="seyona-schema-version" content="([^"]+)">', index_text)
+    if not m_pv or m_pv.group(1) != pv:
+        errors.append(f"index.html meta seyona-version mismatch (expected {pv})")
+    if not m_sv or m_sv.group(1) != sv:
+        errors.append(f"index.html meta seyona-schema-version mismatch (expected {sv})")
+
+    # Verify relative and same-site href links in index.html
+    for match in re.finditer(r'href="([^"]+)"', index_text):
         href = match.group(1)
+        if href.startswith("#"):
+            continue
         if href.startswith(("http://", "https://", "mailto:")):
             if href.startswith(base):
-                rel = href[len(base):]
-                if rel and not (root / rel).is_file():
-                    errors.append(f"BROKEN LINK in index.html: {href}")
+                _check_safe_local_file(root, href[len(base):], "index.html", errors)
             continue
-        if not (root / href).is_file():
-            errors.append(f"BROKEN RELATIVE LINK in index.html: {href}")
+        _check_safe_local_file(root, href, "index.html", errors)
+
+    # Verify internal Markdown links in README.md
+    readme = _read_utf8_raw(root / "README.md")
+    for match in re.finditer(r"\[[^\]]+\]\(([^)]+)\)", readme):
+        href = match.group(1)
+        if href.startswith(("http://", "https://", "mailto:", "#")):
+            continue
+        _check_safe_local_file(root, href, "README.md", errors)
 
     # Verify sitemap.xml URLs resolve to real files
-    sitemap = (root / "sitemap.xml").read_text(encoding="utf-8")
+    sitemap = _read_utf8_raw(root / "sitemap.xml")
     locs = re.findall(r"<loc>([^<]+)</loc>", sitemap)
     if not locs:
         errors.append("sitemap.xml has no <loc> entries")
@@ -296,52 +357,54 @@ def check_links_and_html(root: Path, persona: dict, prefs: dict, errors: list[st
         if not loc.startswith(base):
             errors.append(f"sitemap.xml URL outside canonical_url: {loc}")
             continue
-        rel = loc[len(base):]
-        if rel and not (root / rel).is_file():
-            errors.append(f"BROKEN URL in sitemap.xml: {loc}")
+        _check_safe_local_file(root, loc[len(base):], "sitemap.xml", errors)
 
-    # Verify llms.txt Markdown links resolve to real files
-    llms_txt = (root / "llms.txt").read_text(encoding="utf-8")
+    # Verify llms.txt structure, punctuation, and Markdown links
+    llms_txt = _read_utf8_raw(root / "llms.txt")
     raw_base = persona["raw_base_url"]
     md_links = re.findall(r"\[[^\]]+\]\(([^)]+)\)", llms_txt)
     if len(md_links) < 10:
         errors.append("llms.txt should contain llmstxt.org Markdown links for primary/modular/optional docs")
     if not llms_txt.startswith("# ") or "\n> " not in llms_txt or "## Optional" not in llms_txt:
         errors.append("llms.txt missing llmstxt.org structure (H1, blockquote summary, or ## Optional)")
+    if "?." in llms_txt:
+        errors.append("llms.txt contains double punctuation '?.'")
     for url in md_links:
         if url.startswith(base):
-            rel = url[len(base):]
-            if rel and not (root / rel).is_file():
-                errors.append(f"BROKEN LINK in llms.txt: {url}")
+            _check_safe_local_file(root, url[len(base):], "llms.txt", errors)
         elif url.startswith(raw_base):
-            rel = url[len(raw_base):]
-            if rel and not (root / rel).is_file():
-                errors.append(f"BROKEN RAW LINK in llms.txt: {url}")
+            _check_safe_local_file(root, url[len(raw_base):], "llms.txt (raw)", errors)
 
     # Verify robots.txt references canonical sitemap
-    robots = (root / "robots.txt").read_text(encoding="utf-8")
+    robots = _read_utf8_raw(root / "robots.txt")
     if f"Sitemap: {base}sitemap.xml" not in robots:
         errors.append("robots.txt missing canonical Sitemap URL")
 
-    # Verify recovery card parity + no-JS fallback + lang="en" in index.html
+    # Verify recovery card parity + UI safeguards + lang accuracy in index.html
     expected_rec = build_seyona.build_recovery_text(persona, prefs)
-    recovery_md = (root / "RECOVERY.md").read_text(encoding="utf-8")
+    recovery_md = _read_utf8_raw(root / "RECOVERY.md")
     if expected_rec not in recovery_md:
         errors.append("RECOVERY PARITY: RECOVERY.md does not match build_recovery_text()")
 
     ta_match = re.search(r'<textarea id="recoveryText"[^>]*>(.*?)</textarea>', index_text, re.DOTALL)
     if not ta_match:
-        errors.append("index.html missing <textarea id=\"recoveryText\"> manual fallback")
+        errors.append('index.html missing <textarea id="recoveryText"> manual fallback')
     else:
         actual_rec = html.unescape(ta_match.group(1))
         if actual_rec != expected_rec:
             errors.append("RECOVERY PARITY: index.html recovery textarea does not match build_recovery_text()")
     if "var rec=" in index_text:
         errors.append("index.html should read recovery text from DOM textarea instead of duplicating var rec=")
-    if "legacyCopy(" not in index_text or "reveal(" not in index_text:
-        errors.append("index.html missing 3-tier clipboard fallback (legacyCopy + reveal)")
+    if "legacyCopy(" not in index_text or "reveal(" not in index_text or "setSelectionRange(" not in index_text:
+        errors.append("index.html missing 3-tier clipboard fallback with iOS setSelectionRange")
+    if "overflow-wrap:anywhere" not in index_text:
+        errors.append("index.html missing overflow-wrap:anywhere for narrow viewports")
+    if 'id="manualCopyText" readonly rows="3" lang="id"' not in index_text:
+        errors.append("index.html manualCopyText should use lang=\"id\" for Indonesian command URLs")
+    if "User Facts And Preferences" in index_text or "User Facts And Preferences" in _read_utf8_raw(root / "MEMORY.md"):
+        errors.append("TITLE CASE BUG: found 'User Facts And Preferences' instead of 'User Facts & Preferences'")
     if 'lang="en"' not in index_text:
-        errors.append("index.html missing lang=\"en\" annotations for English canonical blocks")
+        errors.append('index.html missing lang="en" annotations for English canonical blocks')
 
 
 def check_exact_case_stale_paths(root: Path, errors: list[str]) -> None:
@@ -353,6 +416,10 @@ def check_exact_case_stale_paths(root: Path, errors: list[str]) -> None:
                 errors.append(f"STALE PATH PRESENT: {rel}")
         elif rel in top_entries:
             errors.append(f"STALE PATH PRESENT: {rel}")
+
+
+def _contains_version(text: str, version: str) -> bool:
+    return re.search(rf"(?<!\d){re.escape(version)}(?!\d)", text) is not None
 
 
 def main() -> int:
@@ -385,8 +452,12 @@ def main() -> int:
     expected_outputs = build_seyona.render_all(ROOT)
     for rel, expected_content in expected_outputs.items():
         actual_path = ROOT / rel
-        if not actual_path.is_file() or actual_path.read_text(encoding="utf-8") != expected_content:
+        if not actual_path.is_file() or actual_path.read_bytes() != expected_content.encode("utf-8"):
             errors.append(f"DRIFT DETECTED: {rel} does not match scripts/build_seyona.py output")
+
+    expected_artifacts = sorted(k for k in expected_outputs if k != "manifest.json")
+    if manifest.get("generated_artifacts") != expected_artifacts:
+        errors.append("MANIFEST MISMATCH: generated_artifacts list does not match build outputs")
 
     pv = persona["persona_version"]
     sv = persona["schema_version"]
@@ -395,20 +466,37 @@ def main() -> int:
     if manifest.get("schema_version") != sv or machine.get("schema_version") != sv:
         errors.append(f"schema_version mismatch in manifest/machine (expected {sv})")
 
-    # Version sync across manually maintained companions
+    # Exact non-digit-bounded version sync across manually maintained companions
     for rel in ("README.md", "EVALUATION.md", "mastra/memory.ts", "mastra/README.md"):
-        txt = (ROOT / rel).read_text(encoding="utf-8")
-        if pv not in txt:
+        txt = _read_utf8_raw(ROOT / rel)
+        if not _contains_version(txt, pv):
             errors.append(f"VERSION SYNC: {rel} does not mention current persona_version {pv}")
-    for rel in ("README.md", "EVALUATION.md"):
-        txt = (ROOT / rel).read_text(encoding="utf-8")
-        if sv not in txt:
+    for rel in ("README.md", "EVALUATION.md", "mastra/README.md"):
+        txt = _read_utf8_raw(ROOT / rel)
+        if not _contains_version(txt, sv):
             errors.append(f"VERSION SYNC: {rel} does not mention current schema_version {sv}")
+    if f"persona_version: {pv}" not in _read_utf8_raw(ROOT / "README.md"):
+        errors.append(f"VERSION SYNC: README.md architecture table must list persona_version: {pv}")
+    if f"schema_version: {sv}" not in _read_utf8_raw(ROOT / "README.md"):
+        errors.append(f"VERSION SYNC: README.md architecture table must list schema_version: {sv}")
 
-    # Mastra v1 required LibSQLStore id check
-    memory_ts = (ROOT / "mastra/memory.ts").read_text(encoding="utf-8")
+    # Mastra v1 static guards
+    memory_ts = _read_utf8_raw(ROOT / "mastra/memory.ts")
+    agent_ts = _read_utf8_raw(ROOT / "mastra/agent.ts")
+    instr_ts = _read_utf8_raw(ROOT / "mastra/instructions.ts")
     if not re.search(r"new LibSQLStore\(\s*\{[^}]*\bid\s*:", memory_ts, re.DOTALL):
         errors.append("MASTRA v1: mastra/memory.ts LibSQLStore constructor is missing required 'id'")
+    if "SEYONA_DB_URL ||" not in memory_ts:
+        errors.append("MASTRA: mastra/memory.ts should use '||' for empty-string env fallback")
+    if "SEYONA_MODEL ||" not in agent_ts:
+        errors.append("MASTRA: mastra/agent.ts should use '||' for empty-string env fallback")
+    if "authToken: process.env." in memory_ts:
+        errors.append("MASTRA: mastra/memory.ts should conditionally spread authToken instead of passing undefined")
+    if "Never substitute Tuan, Anda, bro, dude" in instr_ts:
+        errors.append("DUPLICATE: mastra/instructions.ts repeats 'Never substitute Tuan, Anda, bro, dude'")
+    for required_instr in ("Avoid fillers:", "Emojis & cues:", "Memory:"):
+        if required_instr not in instr_ts:
+            errors.append(f"INCOMPLETE: mastra/instructions.ts missing '{required_instr}'")
 
     # Checksums + completeness + byte sizes
     checksums = manifest.get("checksums_sha256", {})
@@ -417,7 +505,7 @@ def main() -> int:
         build_seyona.SOURCE_OF_TRUTH
         + [build_seyona.VALIDATION_SCHEMA]
         + build_seyona.STATIC_COMPANIONS_HASHED
-        + [k for k in expected_outputs if k != "manifest.json"]
+        + expected_artifacts
     )
     missing_hashes = sorted(expected_hashed - set(checksums))
     if missing_hashes:
@@ -448,7 +536,7 @@ def main() -> int:
             errors.append(f"BYTE BUDGET EXCEEDED: {rel} ({size} > {limit})")
 
     # Check exact 9-section order in llms-full.txt
-    full_text = (ROOT / "llms-full.txt").read_text(encoding="utf-8")
+    full_text = _read_utf8_raw(ROOT / "llms-full.txt")
     positions = []
     for heading in EXPECTED_LLMS_FULL_SECTIONS:
         idx = full_text.find(heading)
@@ -467,6 +555,21 @@ def main() -> int:
 
     check_links_and_html(ROOT, persona, prefs, errors)
 
+    # Verify practical EVALUATION.md sync (no stale 20-test spreadsheet wording)
+    eval_md = _read_utf8_raw(ROOT / "EVALUATION.md")
+    for required_eval in ("Three-Prompt Smoke Check", "Five Targeted Failure Checks", "Bug → Rule"):
+        if required_eval not in eval_md:
+            errors.append(f"EVALUATION SYNC: missing '{required_eval}' in EVALUATION.md")
+    for stale_eval in ("Twenty Behavioral Tests", "Compatibility Matrix", "20 runtime behavioral tests"):
+        if stale_eval in eval_md or stale_eval in _read_utf8_raw(ROOT / "llms.txt"):
+            errors.append(f"STALE EVALUATION REF: found '{stale_eval}'")
+
+    # Verify mid-chat nudge propagated to RECOVERY.md & MEMORY.md
+    nudge = prefs["drift_resilience"]["mid_chat_nudge"]
+    for rel in ("RECOVERY.md", "MEMORY.md"):
+        if nudge not in _read_utf8_raw(ROOT / rel):
+            errors.append(f"DRIFT NUDGE MISSING in {rel}")
+
     # Cross-file semantic invariants
     motto = persona["motto"]
     opening = persona["opening_response"]
@@ -475,27 +578,32 @@ def main() -> int:
     banned = persona.get("deprecated_or_banned_traits", [])
 
     for rel in ("IDENTITY.md", "llms-full.txt", "llms.txt", "index.html", "RECOVERY.md", "mastra/instructions.ts", "machine.json"):
-        raw = (ROOT / rel).read_text(encoding="utf-8")
+        raw = _read_utf8_raw(ROOT / rel)
         haystack = html.unescape(raw) if rel.endswith(".html") else raw
         if motto not in haystack:
             errors.append(f"MOTTO MISSING in {rel}")
     for rel in ("IDENTITY.md", "llms-full.txt", "machine.json", "mastra/instructions.ts"):
-        if canonical_def not in (ROOT / rel).read_text(encoding="utf-8"):
+        if canonical_def not in _read_utf8_raw(ROOT / rel):
             errors.append(f"CANONICAL DEFINITION MISSING in {rel}")
     for rel in ("IDENTITY.md", "BEHAVIOR.md", "RECOVERY.md", "llms-full.txt", "index.html", "mastra/instructions.ts", "machine.json"):
-        raw = (ROOT / rel).read_text(encoding="utf-8")
+        raw = _read_utf8_raw(ROOT / rel)
         haystack = html.unescape(raw) if rel.endswith(".html") else raw
         if distinction not in haystack:
             errors.append(f"IDENTITY/EXPRESSION DISTINCTION MISSING in {rel}")
     for rel in ("BOOTSTRAP.md", "RECOVERY.md", "llms.txt", "llms-full.txt", "index.html", "machine.json", "manifest.json", "mastra/instructions.ts", "README.md"):
-        raw = (ROOT / rel).read_text(encoding="utf-8")
+        raw = _read_utf8_raw(ROOT / rel)
         haystack = html.unescape(raw) if rel.endswith(".html") else raw
         if opening not in haystack:
             errors.append(f"OPENING MISSING in {rel}")
     for rel in ("BEHAVIOR.md", "llms-full.txt", "index.html", "mastra/instructions.ts"):
-        txt = (ROOT / rel).read_text(encoding="utf-8").lower()
+        txt = _read_utf8_raw(ROOT / rel).lower()
         if "third-party" not in txt and "pihak ketiga" not in txt:
             errors.append(f"THIRD-PARTY SCOPING MISSING in {rel}")
+
+    # Raw-bytes CRLF check across ALL tracked text files (fixes Python universal-newlines blindspot)
+    for rel in REQUIRED_FILES:
+        if b"\r" in (ROOT / rel).read_bytes():
+            errors.append(f"CRLF DETECTED in {rel}")
 
     scan_files = [
         "machine.json", "manifest.json", "IDENTITY.md", "BEHAVIOR.md",
@@ -506,9 +614,7 @@ def main() -> int:
         "EVALUATION.md", "robots.txt", "sitemap.xml", ".gitattributes",
     ]
     for rel in scan_files:
-        text = (ROOT / rel).read_text(encoding="utf-8")
-        if "\r" in text:
-            errors.append(f"CRLF DETECTED in {rel}")
+        text = _read_utf8_raw(ROOT / rel)
         for trait in banned:
             if trait in text:
                 errors.append(f"BANNED/AMBIGUOUS TRAIT '{trait}' FOUND in {rel}")
@@ -523,8 +629,8 @@ def main() -> int:
 
     print(
         f"PASS: Seyona persona v{pv} (schema v{sv}) validated "
-        f"({len(REQUIRED_FILES)} files, strict Draft 2020-12 schema OK, "
-        f"{len(checksums)} checksums/sizes OK, links OK, recovery parity OK, "
+        f"({len(REQUIRED_FILES)} files, strict Draft 2020-12 schema incl. machine.json OK, "
+        f"{len(checksums)} checksums/sizes OK, raw-LF OK, links OK, recovery parity OK, "
         f"9-section order OK, build sync OK, budgets OK)."
     )
     return 0

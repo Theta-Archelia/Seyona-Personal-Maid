@@ -2,11 +2,12 @@
 
 > **Status: UNVERIFIED reference blueprint.** Static repository CI validates Python build/schema/checksum integrity only; it does **not** install npm packages, typecheck TypeScript, create a SQLite/LibSQL database, or run live persistence tests.
 
-## What Changed in v2.3.0
+## What Changed in v2.3.x
 - Fixed `LibSQLStore` initialization for **Mastra v1**, which requires an explicit unique `id` (`"seyona-memory-storage"`).
-- Added optional environment variables (`SEYONA_DB_URL`, `SEYONA_DB_AUTH_TOKEN`, `SEYONA_MODEL`) with safe defaults.
+- Added optional environment variables (`SEYONA_DB_URL`, `SEYONA_DB_AUTH_TOKEN`, `SEYONA_MODEL`) with empty-string-safe fallbacks (`||`) and conditional `authToken` spread for strict TypeScript configs.
 - Added `package.json` and `tsconfig.json` so you can typecheck cleanly when Node.js is available.
 - Wrapped `instructions.ts` in `<instruction_hierarchy>` XML sections to clarify priority over conversation history.
+- Current companion version: persona `v2.3.1`, schema `v2.3`.
 
 ## Verification Checklist (Before Claiming Persistent Memory Works)
 Run inside `mastra/` on a machine with Node.js:

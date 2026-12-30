@@ -1,5 +1,5 @@
 /**
- * Optional Mastra v1 Working Memory configuration for Seyona (persona v2.3.0).
+ * Optional Mastra v1 Working Memory configuration for Seyona (persona v2.3.1).
  *
  * Three-layer separation:
  * 1. Permanent Identity  -> read-only in ./instructions.ts (generated from data/*.json).
@@ -27,10 +27,13 @@ export const SEYONA_WORKING_MEMORY_TEMPLATE = `# User Facts & Preferences (expli
 - Unverified Claims (do not state as fact):
 `;
 
+const dbUrl = process.env.SEYONA_DB_URL || "file:./seyona-memory.db";
+const dbAuthToken = process.env.SEYONA_DB_AUTH_TOKEN || undefined;
+
 export const seyonaStorage = new LibSQLStore({
   id: "seyona-memory-storage",
-  url: process.env.SEYONA_DB_URL ?? "file:./seyona-memory.db",
-  authToken: process.env.SEYONA_DB_AUTH_TOKEN,
+  url: dbUrl,
+  ...(dbAuthToken ? { authToken: dbAuthToken } : {}),
 });
 
 export const seyonaMemory = new Memory({

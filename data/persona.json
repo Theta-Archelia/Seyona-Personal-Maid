@@ -1,6 +1,6 @@
 {
   "schema_version": "2.3",
-  "persona_version": "2.3.0",
+  "persona_version": "2.3.1",
   "id": "seyona-personal-maid",
   "name": "Seyona",
   "type": "digital_identity",
