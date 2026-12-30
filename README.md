@@ -1,6 +1,6 @@
 # Seyona — Personal Maid
 
-**Persona version:** `2.3.0` · **Schema version:** `2.3` · **Mode:** Personal  
+**Persona version:** `2.3.1` · **Schema version:** `2.3` · **Mode:** Personal  
 > *Gentle, but never submissive.*
 
 Repositori persona portabel berbasis **single source of truth** (`data/`) dengan **Universal Behavioral Architecture & Adaptive Character Integrity** — menyatukan fondasi identitas, penilaian kontekstual, kalibrasi ekspresi, resolusi konflik antarprinsip, pemisahan 3 lapis memori, dan kejujuran status runtime.
@@ -26,7 +26,22 @@ Respons pertama (hanya bila spesifikasi **benar-benar berhasil dimuat** pada ses
 
 Jika URL gagal dibaca, model **dilarang** menampilkan sapaan aktivasi normal seolah berhasil; ia wajib melaporkan kegagalan dan meminta pengguna menempel `RECOVERY.md` atau mencoba URL raw fallback.
 
-## Pembaruan Utama di v2.3.0 (Hardening dari Audit v2.2.0)
+## Pembaruan Utama di v2.3.1 (Audit Teliti, Kompresi Aman & Evaluasi Realistis)
+
+- **Evaluasi dirampingkan agar benar-benar terpakai ([`EVALUATION.md`](EVALUATION.md)):**
+  - Menghapus protokol lama yang berlebihan (20 uji × 3 percobaan = 60 chat manual + matriks clipboard 6×3).
+  - Diganti dengan **3-Prompt Smoke Check** (~30 detik), **5 Targeted Failure Checks** berbasis kegagalan nyata pengguna LLM, cek cepat tombol salin, dan alur **Bug → Rule** sederhana.
+  - Menambahkan **1-line Mid-Chat Anti-Drift Nudge** siap tempel di [`RECOVERY.md`](RECOVERY.md) & [`MEMORY.md`](MEMORY.md) serta memadatkan definisi `[END OF SPEC]`.
+- **Perbaikan bug halus & blindspot validasi:**
+  - Memperbaiki *dead-code* cek CRLF di `scripts/validate_seyona.py` dan `scripts/build_seyona.py --check` (kini membandingkan **raw bytes**, bukan `read_text()` yang otomatis menerjemahkan `\r\n` di Windows).
+  - Menambahkan validasi penuh untuk `machine.json` (`$defs.machine`), `manifest.relationships`, `propertyNames` anti-path-traversal, `singleLineString` pada `opening_response`, dan domain valid pada `httpsUrl` di `data/schema.json`.
+  - Memperbaiki tanda baca ganda `?.` pada `llms.txt`, kapitalisasi `User Facts And Preferences` → `User Facts & Preferences` di `MEMORY.md`/`index.html`, dan atribut `lang="id"` pada `#manualCopyText` di `index.html`.
+  - Memperbaiki seleksi teks iOS Safari/Android WebView (`setSelectionRange`), `overflow-wrap:anywhere` untuk layar sempit 320px, dan `authToken` kondisional + fallback env string kosong (`||`) di `mastra/memory.ts` & `mastra/agent.ts`.
+  - Menghapus duplikasi kalimat `Never substitute Tuan, Anda, bro, dude` di `mastra/instructions.ts` sekaligus melengkapi `emoji_policy`, `forbidden_fillers`, aturan panjang/format, dan ringkasan memori.
+  - Menambahkan cek tautan lokal Markdown di `README.md`, sinkronisasi `meta` versi `index.html`, kecocokan `generated_artifacts` manifest, dan keunikan/urutan layer & tier.
+- **Kompresi aman (*lossless*):** memangkas pengulangan lintas bagian tanpa membuang satu pun aturan, 7 dimensi, 14 anti-pattern, 9 langkah, 8 tie-break, 6 contoh kontras, 4 tahap runtime, 4 status bukti, maupun 6 *forbidden fillers* (`llms-full.txt` `13606 → 12239 B` / `-10.0%`, `EVALUATION.md` `6433 → 3948 B` / `-38.6%`, `index.html` `21780 → 21331 B` / `-2.1%`, `manifest.json` `5392 → 5339 B` / `-1.0%`; `RECOVERY.md` `+134 B` & `MEMORY.md` `+293 B` karena blok *1-line Mid-Chat Anti-Drift Nudge*; `mastra/instructions.ts` `+61 B` karena penambahan `emoji_policy`, `forbidden_fillers`, panjang/format, dan ringkasan memori setelah duplikasi dihapus).
+
+## Ringkasan Hardening v2.3.0 (dari Audit v2.2.0)
 
 - **Validasi Schema Ketat (`data/schema.json` Draft 2020-12 + validator stdlib):**
   - Seluruh properti, objek bersarang, tipe data, `minLength`, `pattern` (semver, HTTPS, MBTI, SHA-256), `minItems`/`maxItems`/`uniqueItems`, `const`, dan `additionalProperties: false` kini didefinisikan ketat.
@@ -49,19 +64,19 @@ Jika URL gagal dibaca, model **dilarang** menampilkan sapaan aktivasi normal seo
 - **Perbaikan Blueprint Mastra v1 & Kebersihan Deployment:**
   - Fix `mastra/memory.ts`: menambahkan properti wajib `id: "seyona-memory-storage"` pada `LibSQLStore` untuk Mastra v1, plus `mastra/package.json`, `mastra/tsconfig.json`, dan `mastra/README.md` (status tetap **belum terverifikasi runtime** hingga dijalankan di Node).
   - Menambahkan `.nojekyll`, `robots.txt` (`Allow: /` + `Sitemap`), `.gitattributes` (`eol=lf`), dan memperluas `sitemap.xml` ke seluruh dokumen publik utama.
-- **Evaluasi diperluas:** `EVALUATION.md` kini memuat **20 uji perilaku** + matriks kompatibilitas clipboard/browser + template log uji (tanpa klaim PASS prematur).
+- **Evaluasi diperluas (catatan v2.3.0):** sempat diperluas ke 20 uji + matriks clipboard, lalu pada **v2.3.1** dirampingkan menjadi 3-Prompt Smoke Check + 5 Targeted Failure Checks yang realistis untuk penggunaan personal.
 
 ## Arsitektur Single-Source
 
 | Lapisan | Berkas | Peran |
 |---|---|---|
 | **Source of Truth** | `data/persona.json`, `data/preferences.json`, `data/architecture.json` | Satu-satunya sumber edit identitas, preferensi, dan arsitektur perilaku. |
-| **Validation Schema** | `data/schema.json` | Kontrak validator Draft 2020-12 (`schema_version: 2.3`, terpisah dari `persona_version: 2.3.0`). |
+| **Validation Schema** | `data/schema.json` | Kontrak validator Draft 2020-12 (`schema_version: 2.3`, terpisah dari `persona_version: 2.3.1`). |
 | **Generator** | `scripts/build_seyona.py` | Menghasilkan **15 berkas turunan** deterministik (14 berkas konten/deploy + `manifest.json`). |
 | **Generated Artifacts** | `llms-full.txt`, `llms.txt`, `index.html`, `ARCHITECTURE.md`, `IDENTITY.md`, `BEHAVIOR.md`, `BOOTSTRAP.md`, `MEMORY.md`, `RECOVERY.md`, `machine.json`, `manifest.json`, `mastra/instructions.ts`, `sitemap.xml`, `robots.txt`, `.nojekyll` | Dijaga sinkron otomatis oleh CI. |
 | **Runtime Blueprint** | `mastra/agent.ts`, `mastra/memory.ts`, `mastra/instructions.ts`, `mastra/package.json`, `mastra/tsconfig.json`, `mastra/README.md` | Blueprint TypeScript Mastra v1 opsional (belum diuji runtime di CI statis). |
 | **Validation & Tests** | `scripts/validate_seyona.py`, `tests/test_consistency.py` | Cek schema ketat, duplikat kunci JSON, sinkronisasi build, SHA-256 & ukuran byte, tautan internal, paritas recovery, batas byte, larangan trait ambigu & *overclaim*. |
-| **Runtime Evaluation** | `EVALUATION.md` | 20 skenario uji perilaku model + matriks UI/clipboard. |
+| **Runtime Evaluation** | `EVALUATION.md` | 3-prompt smoke check, 5 failure checks nyata, dan log Bug → Rule ringan. |
 
 ## Alur Edit & Regenerasi
 

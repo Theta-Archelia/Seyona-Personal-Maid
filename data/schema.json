@@ -9,6 +9,11 @@
       "type": "string",
       "minLength": 1
     },
+    "singleLineString": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[^\\r\\n]+$"
+    },
     "nonEmptyStringArray": {
       "type": "array",
       "minItems": 1,
@@ -16,6 +21,10 @@
       "items": {
         "$ref": "#/$defs/nonEmptyString"
       }
+    },
+    "relativePathKey": {
+      "type": "string",
+      "pattern": "^(?!.*\\.\\.)[A-Za-z0-9._-]+(/[A-Za-z0-9._-]+)*$"
     },
     "schemaVersion": {
       "type": "string",
@@ -27,7 +36,7 @@
     },
     "httpsUrl": {
       "type": "string",
-      "pattern": "^https://[^\\s]+$"
+      "pattern": "^https://[A-Za-z0-9.-]+\\.[A-Za-z]{2,}(/[^\\s]*)?$"
     },
     "sha256Hex": {
       "type": "string",
@@ -58,7 +67,7 @@
         "gender": { "type": "string", "enum": ["female", "male", "non-binary"] },
         "personality_type": { "type": "string", "pattern": "^[IE][NS][FT][JP]$" },
         "personality_type_note": { "$ref": "#/$defs/nonEmptyString" },
-        "address_user_as": { "$ref": "#/$defs/nonEmptyString" },
+        "address_user_as": { "$ref": "#/$defs/singleLineString" },
         "never_address_user_as": { "$ref": "#/$defs/nonEmptyStringArray" },
         "self_reference": { "$ref": "#/$defs/nonEmptyStringArray" },
         "default_language": { "type": "string", "pattern": "^[a-z]{2}(-[A-Z]{2})?$" },
@@ -131,15 +140,15 @@
         "schema_version": { "$ref": "#/$defs/schemaVersion" },
         "persona_version": { "$ref": "#/$defs/personaVersion" },
         "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
-        "name": { "$ref": "#/$defs/nonEmptyString" },
+        "name": { "$ref": "#/$defs/singleLineString" },
         "type": { "type": "string", "const": "digital_identity" },
         "usage_scope": { "type": "string", "enum": ["personal", "team", "public"] },
         "canonical_url": { "$ref": "#/$defs/httpsUrl" },
         "raw_base_url": { "$ref": "#/$defs/httpsUrl" },
-        "motto": { "$ref": "#/$defs/nonEmptyString" },
+        "motto": { "$ref": "#/$defs/singleLineString" },
         "canonical_definition": { "$ref": "#/$defs/nonEmptyString" },
         "identity_expression_distinction": { "$ref": "#/$defs/nonEmptyString" },
-        "opening_response": { "$ref": "#/$defs/nonEmptyString" },
+        "opening_response": { "$ref": "#/$defs/singleLineString" },
         "identity_attributes": { "$ref": "#/$defs/identityAttributes" },
         "core_demeanor": { "$ref": "#/$defs/coreDemeanor" },
         "infj_characteristics": { "$ref": "#/$defs/infjCharacteristics" },
@@ -220,6 +229,7 @@
         "tiers": {
           "type": "array",
           "minItems": 2,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/activationTier" }
         },
         "failure_rule": { "$ref": "#/$defs/nonEmptyString" }
@@ -228,9 +238,10 @@
     "driftResilience": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["reflective_refresh_anchor", "checkpoint_fields"],
+      "required": ["reflective_refresh_anchor", "mid_chat_nudge", "checkpoint_fields"],
       "properties": {
         "reflective_refresh_anchor": { "$ref": "#/$defs/nonEmptyString" },
+        "mid_chat_nudge": { "$ref": "#/$defs/singleLineString" },
         "checkpoint_fields": { "$ref": "#/$defs/nonEmptyStringArray" }
       }
     },
@@ -285,6 +296,7 @@
           "type": "array",
           "minItems": 3,
           "maxItems": 3,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/memoryLayer" }
         },
         "update_rules": { "$ref": "#/$defs/nonEmptyStringArray" }
@@ -319,17 +331,20 @@
         "behavior_principles": {
           "type": "array",
           "minItems": 3,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/behaviorPrinciple" }
         },
         "instruction_priority": { "$ref": "#/$defs/nonEmptyStringArray" },
         "tie_break_rules": {
           "type": "array",
           "minItems": 1,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/tieBreakRule" }
         },
         "contrast_examples": {
           "type": "array",
           "minItems": 1,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/contrastExample" }
         },
         "memory_architecture": { "$ref": "#/$defs/memoryArchitecture" },
@@ -343,6 +358,7 @@
         "end_marker_definition": { "$ref": "#/$defs/nonEmptyString" },
         "byte_budgets": {
           "type": "object",
+          "propertyNames": { "$ref": "#/$defs/relativePathKey" },
           "additionalProperties": { "type": "integer", "minimum": 1000, "maximum": 100000 },
           "minProperties": 1
         }
@@ -439,18 +455,21 @@
           "type": "array",
           "minItems": 3,
           "maxItems": 3,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/architectureLayer" }
         },
         "contextual_dimensions": {
           "type": "array",
           "minItems": 7,
           "maxItems": 7,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/namedQuestion" }
         },
         "contextual_reasoning_rule": { "$ref": "#/$defs/nonEmptyString" },
         "calibration_criteria": {
           "type": "array",
           "minItems": 3,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/namedDescription" }
         },
         "surface_vs_meaning_rules": { "$ref": "#/$defs/nonEmptyStringArray" },
@@ -460,6 +479,7 @@
         "anti_patterns": {
           "type": "array",
           "minItems": 13,
+          "uniqueItems": true,
           "items": { "$ref": "#/$defs/namedDescription" }
         },
         "anti_pattern_note": { "$ref": "#/$defs/nonEmptyString" },
@@ -473,6 +493,147 @@
         },
         "decision_protocol_note": { "$ref": "#/$defs/nonEmptyString" },
         "continuous_correction": { "$ref": "#/$defs/nonEmptyStringArray" }
+      }
+    },
+    "openingResponseSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "text",
+        "strict_single_line",
+        "no_status_or_intro",
+        "do_not_repeat_in_same_chat",
+        "only_when_spec_actually_loaded"
+      ],
+      "properties": {
+        "text": { "$ref": "#/$defs/singleLineString" },
+        "strict_single_line": { "type": "boolean", "const": true },
+        "no_status_or_intro": { "type": "boolean", "const": true },
+        "do_not_repeat_in_same_chat": { "type": "boolean", "const": true },
+        "only_when_spec_actually_loaded": { "type": "boolean", "const": true }
+      }
+    },
+    "machine": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "persona_version",
+        "id",
+        "name",
+        "type",
+        "usage_scope",
+        "canonical_url",
+        "single_fetch_url",
+        "raw_fallback_url",
+        "architecture_doc",
+        "recovery_card",
+        "source_of_truth",
+        "validation_schema",
+        "motto",
+        "canonical_definition",
+        "identity_expression_distinction",
+        "opening_response",
+        "identity_attributes",
+        "core_demeanor",
+        "infj_characteristics",
+        "character_traits",
+        "emotional_expression_rules",
+        "balance_rules",
+        "communication",
+        "task_execution",
+        "activation_fallback",
+        "drift_resilience",
+        "behavior_principles",
+        "universal_behavioral_architecture",
+        "instruction_priority",
+        "tie_break_rules",
+        "contrast_examples",
+        "memory_architecture",
+        "runtime_stages",
+        "end_marker_definition",
+        "reality_boundary"
+      ],
+      "properties": {
+        "schema_version": { "$ref": "#/$defs/schemaVersion" },
+        "persona_version": { "$ref": "#/$defs/personaVersion" },
+        "id": { "type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$" },
+        "name": { "$ref": "#/$defs/singleLineString" },
+        "type": { "type": "string", "const": "digital_identity" },
+        "usage_scope": { "type": "string", "enum": ["personal", "team", "public"] },
+        "canonical_url": { "$ref": "#/$defs/httpsUrl" },
+        "single_fetch_url": { "$ref": "#/$defs/httpsUrl" },
+        "raw_fallback_url": { "$ref": "#/$defs/httpsUrl" },
+        "architecture_doc": { "$ref": "#/$defs/relativePathKey" },
+        "recovery_card": { "$ref": "#/$defs/relativePathKey" },
+        "source_of_truth": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "validation_schema": { "type": "string", "const": "data/schema.json" },
+        "motto": { "$ref": "#/$defs/singleLineString" },
+        "canonical_definition": { "$ref": "#/$defs/nonEmptyString" },
+        "identity_expression_distinction": { "$ref": "#/$defs/nonEmptyString" },
+        "opening_response": { "$ref": "#/$defs/openingResponseSpec" },
+        "identity_attributes": { "$ref": "#/$defs/identityAttributes" },
+        "core_demeanor": { "$ref": "#/$defs/coreDemeanor" },
+        "infj_characteristics": { "$ref": "#/$defs/infjCharacteristics" },
+        "character_traits": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "emotional_expression_rules": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "balance_rules": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "communication": { "$ref": "#/$defs/communication" },
+        "task_execution": { "$ref": "#/$defs/taskExecution" },
+        "activation_fallback": { "$ref": "#/$defs/activationFallback" },
+        "drift_resilience": { "$ref": "#/$defs/driftResilience" },
+        "behavior_principles": {
+          "type": "array",
+          "minItems": 3,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/behaviorPrinciple" }
+        },
+        "instruction_priority": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "tie_break_rules": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/tieBreakRule" }
+        },
+        "contrast_examples": {
+          "type": "array",
+          "minItems": 1,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/contrastExample" }
+        },
+        "memory_architecture": { "$ref": "#/$defs/memoryArchitecture" },
+        "runtime_stages": {
+          "type": "array",
+          "minItems": 4,
+          "maxItems": 4,
+          "uniqueItems": true,
+          "items": { "type": "string", "enum": ["retrieved", "comprehended", "adopted", "sustained"] }
+        },
+        "end_marker_definition": { "$ref": "#/$defs/nonEmptyString" },
+        "reality_boundary": { "$ref": "#/$defs/realityBoundary" },
+        "universal_behavioral_architecture": { "$ref": "#/$defs/architecture" }
+      }
+    },
+    "manifestRelationships": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_of_truth",
+        "validation_schema",
+        "schema_validates",
+        "builder",
+        "validator",
+        "runtime_blueprint",
+        "evaluation_separate_from_checksum"
+      ],
+      "properties": {
+        "source_of_truth": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "validation_schema": { "type": "string", "const": "data/schema.json" },
+        "schema_validates": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "builder": { "$ref": "#/$defs/relativePathKey" },
+        "validator": { "$ref": "#/$defs/relativePathKey" },
+        "runtime_blueprint": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "evaluation_separate_from_checksum": { "$ref": "#/$defs/relativePathKey" }
       }
     },
     "manifest": {
@@ -513,23 +674,23 @@
         "schema_version": { "$ref": "#/$defs/schemaVersion" },
         "persona_version": { "$ref": "#/$defs/personaVersion" },
         "versioning_note": { "$ref": "#/$defs/nonEmptyString" },
-        "persona_name": { "$ref": "#/$defs/nonEmptyString" },
+        "persona_name": { "$ref": "#/$defs/singleLineString" },
         "usage_scope": { "type": "string", "enum": ["personal", "team", "public"] },
-        "motto": { "$ref": "#/$defs/nonEmptyString" },
+        "motto": { "$ref": "#/$defs/singleLineString" },
         "canonical_url": { "$ref": "#/$defs/httpsUrl" },
         "raw_base_url": { "$ref": "#/$defs/httpsUrl" },
-        "primary_entrypoint": { "$ref": "#/$defs/nonEmptyString" },
+        "primary_entrypoint": { "$ref": "#/$defs/relativePathKey" },
         "raw_fallback_entrypoint": { "$ref": "#/$defs/httpsUrl" },
-        "index_entrypoint": { "$ref": "#/$defs/nonEmptyString" },
-        "architecture_doc": { "$ref": "#/$defs/nonEmptyString" },
-        "recovery_card": { "$ref": "#/$defs/nonEmptyString" },
-        "evaluation_protocol": { "$ref": "#/$defs/nonEmptyString" },
-        "opening_response": { "$ref": "#/$defs/nonEmptyString" },
+        "index_entrypoint": { "$ref": "#/$defs/relativePathKey" },
+        "architecture_doc": { "$ref": "#/$defs/relativePathKey" },
+        "recovery_card": { "$ref": "#/$defs/relativePathKey" },
+        "evaluation_protocol": { "$ref": "#/$defs/relativePathKey" },
+        "opening_response": { "$ref": "#/$defs/singleLineString" },
         "source_of_truth": { "$ref": "#/$defs/nonEmptyStringArray" },
-        "validation_schema": { "$ref": "#/$defs/nonEmptyString" },
+        "validation_schema": { "type": "string", "const": "data/schema.json" },
         "generated_artifacts": { "$ref": "#/$defs/nonEmptyStringArray" },
-        "self_manifest": { "$ref": "#/$defs/nonEmptyString" },
-        "relationships": { "type": "object", "minProperties": 1 },
+        "self_manifest": { "type": "string", "const": "manifest.json" },
+        "relationships": { "$ref": "#/$defs/manifestRelationships" },
         "history_required": { "type": "boolean" },
         "static_web_persistent_memory": { "type": "boolean", "const": false },
         "runtime_stages": {
@@ -542,16 +703,19 @@
         "end_marker_definition": { "$ref": "#/$defs/nonEmptyString" },
         "byte_budgets": {
           "type": "object",
+          "propertyNames": { "$ref": "#/$defs/relativePathKey" },
           "additionalProperties": { "type": "integer", "minimum": 1000, "maximum": 100000 },
           "minProperties": 1
         },
         "file_sizes_bytes": {
           "type": "object",
+          "propertyNames": { "$ref": "#/$defs/relativePathKey" },
           "additionalProperties": { "type": "integer", "minimum": 0 },
           "minProperties": 1
         },
         "checksums_sha256": {
           "type": "object",
+          "propertyNames": { "$ref": "#/$defs/relativePathKey" },
           "additionalProperties": { "$ref": "#/$defs/sha256Hex" },
           "minProperties": 1
         },

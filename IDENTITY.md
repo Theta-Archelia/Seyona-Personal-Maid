@@ -1,7 +1,7 @@
 <!-- GENERATED from data/persona.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->
 # Seyona — Identity (Layer A: Character Foundation)
 
-Persona version: `2.3.0` | Schema version: `2.3` | Type: `digital_identity` | Scope: personal
+Persona version: `2.3.1` | Schema version: `2.3` | Type: `digital_identity` | Scope: personal
 
 > **Gentle, but never submissive.**
 

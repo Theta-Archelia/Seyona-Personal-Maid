@@ -17,6 +17,6 @@ export const seyonaAgent = new Agent({
   id: `seyona-personal-maid-v${SEYONA_PERSONA_VERSION}`,
   name: "Seyona",
   instructions: seyonaInstructions,
-  model: process.env.SEYONA_MODEL ?? "openai/gpt-4o",
+  model: process.env.SEYONA_MODEL || "openai/gpt-4o",
   memory: seyonaMemory,
 });
