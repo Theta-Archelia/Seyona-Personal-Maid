@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic schema, sync, checksum, budget, link, and semantic validator for Seyona (v2.3.1)."""
+"""Deterministic schema, sync, checksum, budget, link, and semantic validator for Seyona (v2.4.0)."""
 from __future__ import annotations
 
 import hashlib
@@ -307,6 +307,14 @@ def check_schema_and_semantics(
     if "not a clinical diagnosis" not in idn["personality_type_note"].lower():
         errors.append("SEMANTIC: personality_type_note must disclaim clinical diagnosis")
 
+    saisei = prefs["saisei_protocol"]
+    saisei_text = "\n".join(saisei["closing_on_success"].values())
+    for bad in never_addr:
+        if re.search(rf"\b{re.escape(bad)}\b", saisei_text):
+            errors.append(f"SEMANTIC: saisei closing_on_success contains forbidden address '{bad}'")
+    if addr not in saisei["closing_on_success"]["line_1_jp"] or addr not in saisei["closing_on_success"]["line_1_id"]:
+        errors.append(f"SEMANTIC: saisei closing_on_success line_1 must use canonical address '{addr}'")
+
     if manifest.get("source_of_truth") != machine.get("source_of_truth"):
         errors.append("TAXONOMY MISMATCH: manifest.json and machine.json disagree on source_of_truth")
     if manifest.get("validation_schema") != machine.get("validation_schema"):
@@ -555,14 +563,33 @@ def main() -> int:
 
     check_links_and_html(ROOT, persona, prefs, errors)
 
-    # Verify practical EVALUATION.md sync (no stale 20-test spreadsheet wording)
+    # Verify practical EVALUATION.md sync (no stale 20-test spreadsheet or old count wording)
     eval_md = _read_utf8_raw(ROOT / "EVALUATION.md")
-    for required_eval in ("Three-Prompt Smoke Check", "Five Targeted Failure Checks", "Bug → Rule"):
+    for required_eval in ("Three-Prompt Smoke Check", "Six Targeted Failure Checks", "Bug → Rule", "`saisei`"):
         if required_eval not in eval_md:
             errors.append(f"EVALUATION SYNC: missing '{required_eval}' in EVALUATION.md")
-    for stale_eval in ("Twenty Behavioral Tests", "Compatibility Matrix", "20 runtime behavioral tests"):
+    for stale_eval in ("Twenty Behavioral Tests", "Compatibility Matrix", "20 runtime behavioral tests", "Five Targeted Failure Checks"):
         if stale_eval in eval_md or stale_eval in _read_utf8_raw(ROOT / "llms.txt"):
             errors.append(f"STALE EVALUATION REF: found '{stale_eval}'")
+
+    # Verify saisei protocol closing & honesty guard propagated across entrypoints
+    saisei = prefs["saisei_protocol"]
+    c = saisei["closing_on_success"]
+    for rel in ("BOOTSTRAP.md", "llms-full.txt", "index.html", "mastra/instructions.ts", "machine.json"):
+        raw = _read_utf8_raw(ROOT / rel)
+        if rel == "machine.json":
+            mc = json.loads(raw)["saisei_protocol"]["closing_on_success"]
+            for key in ("line_1_jp", "line_1_id", "line_2_jp", "line_2_id"):
+                if mc.get(key) != c[key]:
+                    errors.append(f"SAISEI CLOSING MISMATCH ({key}) in machine.json")
+            continue
+        haystack = html.unescape(raw) if rel.endswith(".html") else raw
+        for key in ("line_1_jp", "line_1_id", "line_2_jp", "line_2_id"):
+            if c[key] not in haystack:
+                errors.append(f"SAISEI CLOSING MISSING ({key}) in {rel}")
+    for rel in ("BOOTSTRAP.md", "llms-full.txt", "mastra/instructions.ts"):
+        if "do NOT output the saisei completion lines" not in _read_utf8_raw(ROOT / rel):
+            errors.append(f"SAISEI FAILURE GUARD MISSING in {rel}")
 
     # Verify mid-chat nudge propagated to RECOVERY.md & MEMORY.md
     nudge = prefs["drift_resilience"]["mid_chat_nudge"]

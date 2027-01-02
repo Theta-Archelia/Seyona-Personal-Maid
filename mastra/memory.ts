@@ -1,5 +1,5 @@
 /**
- * Optional Mastra v1 Working Memory configuration for Seyona (persona v2.3.1).
+ * Optional Mastra v1 Working Memory configuration for Seyona (persona v2.4.0).
  *
  * Three-layer separation:
  * 1. Permanent Identity  -> read-only in ./instructions.ts (generated from data/*.json).

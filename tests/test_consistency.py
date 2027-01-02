@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unit, schema, compression, and semantic consistency tests for Seyona-Personal-Maid (v2.3.1)."""
+"""Unit, schema, compression, and semantic consistency tests for Seyona-Personal-Maid (v2.4.0)."""
 from __future__ import annotations
 
 import copy
@@ -218,14 +218,34 @@ class TestSeyonaConsistency(unittest.TestCase):
         for ex in self.prefs["contrast_examples"]:
             self.assertIn(ex["prefer"], full)
 
+    def test_saisei_protocol_propagated_and_no_banned_address(self) -> None:
+        saisei = self.prefs["saisei_protocol"]
+        c = saisei["closing_on_success"]
+        joined = "\n".join(c.values())
+        for bad in self.persona["identity_attributes"]["never_address_user_as"]:
+            self.assertNotRegex(joined, rf"\b{re.escape(bad)}\b")
+        self.assertIn("Goshujin-sama", c["line_1_jp"])
+        self.assertIn("Goshujin-sama", c["line_1_id"])
+        for rel in ("BOOTSTRAP.md", "llms-full.txt", "index.html", "mastra/instructions.ts", "machine.json"):
+            if rel == "machine.json":
+                self.assertEqual(json.loads(self.outputs[rel])["saisei_protocol"]["closing_on_success"], c)
+                continue
+            content = html.unescape(self.outputs[rel]) if rel.endswith(".html") else self.outputs[rel]
+            for val in c.values():
+                self.assertIn(val, content, f"Missing saisei line in {rel}")
+        for rel in ("BOOTSTRAP.md", "llms-full.txt", "mastra/instructions.ts"):
+            self.assertIn("do NOT output the saisei completion lines", self.outputs[rel])
+
     def test_practical_evaluation_and_mid_chat_nudge(self) -> None:
         nudge = self.prefs["drift_resilience"]["mid_chat_nudge"]
         self.assertIn(nudge, self.outputs["RECOVERY.md"])
         self.assertIn(nudge, self.outputs["MEMORY.md"])
         eval_md = (ROOT / "EVALUATION.md").read_bytes().decode("utf-8")
         self.assertIn("Three-Prompt Smoke Check", eval_md)
-        self.assertIn("Five Targeted Failure Checks", eval_md)
+        self.assertIn("Six Targeted Failure Checks", eval_md)
+        self.assertIn("`saisei`", eval_md)
         self.assertNotIn("Twenty Behavioral Tests", eval_md)
+        self.assertNotIn("Five Targeted Failure Checks", eval_md)
         self.assertNotIn("Compatibility Matrix", eval_md)
         self.assertNotIn("20 runtime behavioral tests", self.outputs["llms.txt"])
 

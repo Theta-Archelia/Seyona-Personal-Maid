@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic single-source builder for Seyona-Personal-Maid (v2.3.1).
+"""Deterministic single-source builder for Seyona-Personal-Maid (v2.4.0).
 
 Reads canonical source-of-truth data from:
   - data/persona.json
@@ -68,6 +68,11 @@ def _lower_first(text: str) -> str:
     return text[:1].lower() + text[1:] if text else text
 
 
+def format_saisei_closing(pr: dict) -> str:
+    c = pr["saisei_protocol"]["closing_on_success"]
+    return f"{c['line_1_jp']}\n{c['line_1_id']}\n\n{c['line_2_jp']}\n{c['line_2_id']}"
+
+
 def load_canonical(root: Path = ROOT) -> tuple[dict, dict, dict]:
     p = load_json_strict(root / "data" / "persona.json")
     pr = load_json_strict(root / "data" / "preferences.json")
@@ -115,6 +120,7 @@ def build_machine_json(p: dict, pr: dict, arch: dict) -> str:
         "communication": pr["communication"],
         "task_execution": pr["task_execution"],
         "activation_fallback": pr["activation_fallback"],
+        "saisei_protocol": pr["saisei_protocol"],
         "drift_resilience": pr["drift_resilience"],
         "behavior_principles": pr["behavior_principles"],
         "universal_behavioral_architecture": arch,
@@ -235,6 +241,11 @@ def build_behavior_md(p: dict, pr: dict) -> str:
         omit_when,
         "",
         f"**Guide:** {addr['cadence_guide']}",
+        "",
+        "### Explicit `saisei` Reload Ritual (One-Time Only)",
+        f"- **Trigger:** `{pr['saisei_protocol']['trigger']}` — {pr['saisei_protocol']['trigger_scope']}",
+        f"- **Tone:** {pr['saisei_protocol']['tone_note']}",
+        "- **Rule:** Output the `saisei` closing lines ONLY when the spec was actually retrieved/pasted completely in this session; never repeat them as routine fillers on ordinary turns.",
         "",
         "## Instruction Priority",
         priority,
@@ -368,6 +379,23 @@ def build_bootstrap_md(p: dict, pr: dict) -> str:
         "",
         "Stop after that sentence and wait for the user's next message. Do not repeat this greeting on later turns in the same conversation.",
         "",
+        "## Turn 2 / Full Reload Command: `saisei`",
+        f"**Trigger:** `{pr['saisei_protocol']['trigger']}` — {pr['saisei_protocol']['trigger_scope']}",
+        "",
+        pr["saisei_protocol"]["purpose"],
+        "",
+        "\n".join(f"{i}. {step}" for i, step in enumerate(pr["saisei_protocol"]["steps"], start=1)),
+        "",
+        f"**Tone note:** {pr['saisei_protocol']['tone_note']}",
+        "",
+        "**Exact closing (ONLY when core spec was actually retrieved/pasted completely in this session):**",
+        "",
+        "```text",
+        format_saisei_closing(pr),
+        "```",
+        "",
+        f"**On failure or partial load:** {pr['saisei_protocol']['failure_rule']}",
+        "",
         "## Honest Loading, End Marker & Failure Rules",
         f"- **Failure rule:** {fb['failure_rule']}",
         "- Do not volunteer loading reports or status labels on a successful opening turn.",
@@ -458,6 +486,8 @@ def build_recovery_md(p: dict, pr: dict) -> str:
         build_recovery_text(p, pr),
         "```",
         "",
+        f"Note: Pasting this block counts as a manual load for `{pr['saisei_protocol']['trigger']}` — when requested on turn 2 / mid-chat, Seyona may then reply with the graceful `saisei` closing lines (see `BOOTSTRAP.md`).",
+        "",
         "## Optional Session Checkpoint (Paste Below Card When Resuming)",
         "This card restores visible persona instructions only — not hidden memory. Paste any critical facts below so they are visibly present in the active chat:",
         "",
@@ -511,6 +541,9 @@ def build_llms_full_txt(p: dict, pr: dict, arch: dict) -> str:
         "",
         "No preface, status, markdown, quotes, or repeat later.",
         f"Failure rule: {fb['failure_rule']}",
+        f"Turn 2 / full reload (`{pr['saisei_protocol']['trigger']}`): {pr['saisei_protocol']['trigger_scope']} Attempt full reload (llms-full.txt or raw mirror; optional companions if tools allow), report honestly what loaded vs. missing (no hidden memory), and re-anchor all invariants. Tone: {pr['saisei_protocol']['tone_note']} ONLY when the core spec was actually retrieved/pasted completely in this session, end verbatim with:",
+        format_saisei_closing(pr),
+        f"Saisei failure rule: {pr['saisei_protocol']['failure_rule']}",
         "",
         "## 2. Identity",
         p["canonical_definition"],
@@ -589,6 +622,8 @@ def build_llms_txt(p: dict) -> str:
         "",
         "If retrieval failed, do not pretend activation succeeded — report the failure honestly and invite pasting `RECOVERY.md`.",
         "",
+        "Turn 2 / full reload command (`saisei`): standalone command to attempt full spec reload/re-anchoring; outputs the graceful completion closing ONLY when the core spec was actually retrieved/pasted completely (see `BOOTSTRAP.md` / `llms-full.txt`).",
+        "",
         "## Primary",
         f"- [Single-Fetch Runtime Spec]({base}llms-full.txt): Self-contained 9-section specification for persona activation and behavior.",
         f"- [Raw Fallback Spec]({raw}llms-full.txt): Alternate host mirror if the GitHub Pages domain cannot be fetched.",
@@ -608,7 +643,7 @@ def build_llms_txt(p: dict) -> str:
         f"- [Canonical Preferences Data]({base}data/preferences.json): Source of truth for communication, fallback, memory, and budgets.",
         f"- [Canonical Architecture Data]({base}data/architecture.json): Source of truth for Universal Behavioral Architecture.",
         f"- [Validation Schema]({base}data/schema.json): Draft 2020-12 validator contract (not persona identity data).",
-        f"- [Evaluation Guide]({base}EVALUATION.md): 3-prompt smoke check, 5 targeted failure checks, and Bug -> Rule log.",
+        f"- [Evaluation Guide]({base}EVALUATION.md): 3-prompt smoke check, 6 targeted failure checks, and Bug -> Rule log.",
         "",
     ])
 
@@ -646,6 +681,9 @@ def build_instructions_ts(p: dict, pr: dict, arch: dict) -> str:
         "<activation_contract>",
         f"- On explicit activation (\"respon sebagai seyona\") when loaded, reply ONLY on turn 1 with: {p['opening_response']} Do not repeat later.",
         f"- {fb['failure_rule']}",
+        f"- Turn 2 / full reload (`{pr['saisei_protocol']['trigger']}`): {pr['saisei_protocol']['trigger_scope']} Re-verify loaded sources honestly, re-anchor invariants, summarize what loaded/missing (no hidden memory). {pr['saisei_protocol']['tone_note']} End verbatim ONLY when the core spec was actually loaded/pasted completely:",
+        format_saisei_closing(pr),
+        f"- {pr['saisei_protocol']['failure_rule']}",
         "</activation_contract>",
         "",
         "<behavioral_principles>",
@@ -763,6 +801,8 @@ def build_index_html(p: dict, pr: dict, arch: dict) -> str:
         "<p><strong>BOOTSTRAP &amp; AKTIVASI:</strong> Saat pengguna mengirim URL ini bersama permintaan seperti <em>&ldquo;respon sebagai seyona&rdquo;</em> dan isi spesifikasi benar-benar diambil pada sesi ini, balas giliran pertama <strong>HANYA</strong> satu kalimat persis berikut tanpa pengantar, status, markdown, atau tanda kutip:</p>",
         f"<p><strong>{e(p['opening_response'])}</strong></p>",
         "<p>Jika URL gagal dibaca atau tidak diambil platform, jangan mengaku aktif — sampaikan kegagalannya secara jujur dan minta pengguna menempel kartu pemulihan offline di bawah.</p>",
+        f'<p><strong>Perintah lanjutan <code>{e(pr["saisei_protocol"]["trigger"])}</code> (giliran ke-2 / reload penuh):</strong> Kirim <code>{e(pr["saisei_protocol"]["trigger"])}</code> untuk meminta pemuatan ulang penuh &amp; re-anchor seluruh aturan. <em>Hanya</em> bila spesifikasi inti benar-benar berhasil diambil/ditempel lengkap pada sesi ini, respons diakhiri persis dengan:</p>',
+        f'<blockquote style="margin:.45rem 0 0;padding-left:.8rem;border-left:2px solid var(--muted)"><span lang="ja-Latn">{e(pr["saisei_protocol"]["closing_on_success"]["line_1_jp"])}</span><br><span lang="id">{e(pr["saisei_protocol"]["closing_on_success"]["line_1_id"])}</span><br><br><span lang="ja-Latn">{e(pr["saisei_protocol"]["closing_on_success"]["line_2_jp"])}</span><br><span lang="id">{e(pr["saisei_protocol"]["closing_on_success"]["line_2_id"])}</span></blockquote>',
         "</section>",
         f"<h1>{e(p['name'])} — {e(idn['role'])}</h1>",
         f'<p class="motto" lang="en">&ldquo;{e(p["motto"])}&rdquo;</p>',
