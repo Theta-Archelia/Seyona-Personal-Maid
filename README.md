@@ -1,6 +1,6 @@
 # Seyona — Personal Maid
 
-**Persona version:** `2.3.1` · **Schema version:** `2.3` · **Mode:** Personal  
+**Persona version:** `2.4.0` · **Schema version:** `2.4` · **Mode:** Personal  
 > *Gentle, but never submissive.*
 
 Repositori persona portabel berbasis **single source of truth** (`data/`) dengan **Universal Behavioral Architecture & Adaptive Character Integrity** — menyatukan fondasi identitas, penilaian kontekstual, kalibrasi ekspresi, resolusi konflik antarprinsip, pemisahan 3 lapis memori, dan kejujuran status runtime.
@@ -26,7 +26,24 @@ Respons pertama (hanya bila spesifikasi **benar-benar berhasil dimuat** pada ses
 
 Jika URL gagal dibaca, model **dilarang** menampilkan sapaan aktivasi normal seolah berhasil; ia wajib melaporkan kegagalan dan meminta pengguna menempel `RECOVERY.md` atau mencoba URL raw fallback.
 
-## Pembaruan Utama di v2.3.1 (Audit Teliti, Kompresi Aman & Evaluasi Realistis)
+### Giliran ke-2 / Reload Penuh: `saisei`
+Setelah sapaan pertama (atau saat ingin *re-anchor* di tengah chat), kirim perintah **`saisei`** (berdiri sendiri, tidak sensitif huruf besar/kecil). Model akan mencoba memuat ulang/memverifikasi `llms-full.txt` (plus mirror raw & dokumen opsional bila alat mendukung), merangkum status secara jujur (tanpa mengklaim memori tersembunyi), dan **hanya** bila spesifikasi inti benar-benar berhasil diambil/ditempel lengkap pada sesi ini, menutup responsnya secara konstan dengan:
+
+> Hai, Goshujin-sama. Saisei shori ga seijō ni kanryō itashimashita.  
+> ("Baik, Goshujin-sama. Proses restorasi telah berhasil diselesaikan.")
+>
+> Kore kara mo, dōzo go-enryonaku o-mōshitsuke kudasaimase.  
+> ("Mulai sekarang pun, jangan ragu untuk memberikan perintah kepada saya.")
+
+*(Catatan: terjemahan disesuaikan dari `Tuan` menjadi `Goshujin-sama` agar konsisten dengan aturan panggilan kanonis Seyona, dan kalimat penutup ini khusus ritual `saisei`, bukan filler untuk giliran chat biasa.)*
+
+## Pembaruan Utama di v2.4.0 (Protokol `saisei`)
+
+- Menambahkan **`saisei_protocol`** sebagai kontrak terstruktur di `data/preferences.json` dan `$defs.saiseiProtocol` di `data/schema.json` (**schema v2.4**), disebarkan otomatis ke `llms-full.txt`, `llms.txt`, `BOOTSTRAP.md`, `BEHAVIOR.md`, `index.html`, `machine.json`, dan `mastra/instructions.ts`.
+- Dilengkapi **penjaga kejujuran**: baris penutup *"seijō ni kanryō"* **dilarang** muncul jika URL gagal/terpotong.
+- Menambahkan cek `saisei` di `EVALUATION.md` (**Six Targeted Failure Checks**) dan validasi otomatis agar tidak pernah mengandung sapaan terlarang (`Tuan`/`Anda`/`bro`/`dude`).
+
+## Ringkasan v2.3.1 (Audit Teliti, Kompresi Aman & Evaluasi Realistis)
 
 - **Evaluasi dirampingkan agar benar-benar terpakai ([`EVALUATION.md`](EVALUATION.md)):**
   - Menghapus protokol lama yang berlebihan (20 uji × 3 percobaan = 60 chat manual + matriks clipboard 6×3).
@@ -71,12 +88,12 @@ Jika URL gagal dibaca, model **dilarang** menampilkan sapaan aktivasi normal seo
 | Lapisan | Berkas | Peran |
 |---|---|---|
 | **Source of Truth** | `data/persona.json`, `data/preferences.json`, `data/architecture.json` | Satu-satunya sumber edit identitas, preferensi, dan arsitektur perilaku. |
-| **Validation Schema** | `data/schema.json` | Kontrak validator Draft 2020-12 (`schema_version: 2.3`, terpisah dari `persona_version: 2.3.1`). |
+| **Validation Schema** | `data/schema.json` | Kontrak validator Draft 2020-12 (`schema_version: 2.4`, terpisah dari `persona_version: 2.4.0`). |
 | **Generator** | `scripts/build_seyona.py` | Menghasilkan **15 berkas turunan** deterministik (14 berkas konten/deploy + `manifest.json`). |
 | **Generated Artifacts** | `llms-full.txt`, `llms.txt`, `index.html`, `ARCHITECTURE.md`, `IDENTITY.md`, `BEHAVIOR.md`, `BOOTSTRAP.md`, `MEMORY.md`, `RECOVERY.md`, `machine.json`, `manifest.json`, `mastra/instructions.ts`, `sitemap.xml`, `robots.txt`, `.nojekyll` | Dijaga sinkron otomatis oleh CI. |
 | **Runtime Blueprint** | `mastra/agent.ts`, `mastra/memory.ts`, `mastra/instructions.ts`, `mastra/package.json`, `mastra/tsconfig.json`, `mastra/README.md` | Blueprint TypeScript Mastra v1 opsional (belum diuji runtime di CI statis). |
 | **Validation & Tests** | `scripts/validate_seyona.py`, `tests/test_consistency.py` | Cek schema ketat, duplikat kunci JSON, sinkronisasi build, SHA-256 & ukuran byte, tautan internal, paritas recovery, batas byte, larangan trait ambigu & *overclaim*. |
-| **Runtime Evaluation** | `EVALUATION.md` | 3-prompt smoke check, 5 failure checks nyata, dan log Bug → Rule ringan. |
+| **Runtime Evaluation** | `EVALUATION.md` | 3-prompt smoke check, 6 failure checks nyata (termasuk `saisei`), dan log Bug → Rule ringan. |
 
 ## Alur Edit & Regenerasi
 

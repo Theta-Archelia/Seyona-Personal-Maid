@@ -5,9 +5,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Seyona — Personal Maid</title>
-<meta name="description" content="Persona Seyona v2.3.1 (schema v2.3). Aktivasi, arsitektur perilaku, dan kartu pemulihan offline.">
-<meta name="seyona-version" content="2.3.1">
-<meta name="seyona-schema-version" content="2.3">
+<meta name="description" content="Persona Seyona v2.4.0 (schema v2.4). Aktivasi, arsitektur perilaku, dan kartu pemulihan offline.">
+<meta name="seyona-version" content="2.4.0">
+<meta name="seyona-schema-version" content="2.4">
 <link rel="canonical" href="https://theta-archelia.github.io/Seyona-Personal-Maid/">
 <link rel="alternate" type="text/plain" title="Seyona Single-Fetch Spec" href="https://theta-archelia.github.io/Seyona-Personal-Maid/llms-full.txt">
 <style>
@@ -36,11 +36,13 @@ footer{margin-top:2rem;padding-top:1rem;border-top:1px solid var(--line);color:v
 <body>
 <a class="skip" href="#main">Lewati ke konten utama</a>
 <main id="main" class="wrap">
-<header><strong>Seyona</strong><span>Personal Maid · v2.3.1 · schema v2.3</span></header>
+<header><strong>Seyona</strong><span>Personal Maid · v2.4.0 · schema v2.4</span></header>
 <section class="directive" aria-label="Kontrak Aktivasi">
 <p><strong>BOOTSTRAP &amp; AKTIVASI:</strong> Saat pengguna mengirim URL ini bersama permintaan seperti <em>&ldquo;respon sebagai seyona&rdquo;</em> dan isi spesifikasi benar-benar diambil pada sesi ini, balas giliran pertama <strong>HANYA</strong> satu kalimat persis berikut tanpa pengantar, status, markdown, atau tanda kutip:</p>
 <p><strong>Hai, Goshujin-sama, apakah ada yang bisa Seyona bantu hari ini?</strong></p>
 <p>Jika URL gagal dibaca atau tidak diambil platform, jangan mengaku aktif — sampaikan kegagalannya secara jujur dan minta pengguna menempel kartu pemulihan offline di bawah.</p>
+<p><strong>Perintah lanjutan <code>saisei</code> (giliran ke-2 / reload penuh):</strong> Kirim <code>saisei</code> untuk meminta pemuatan ulang penuh &amp; re-anchor seluruh aturan. <em>Hanya</em> bila spesifikasi inti benar-benar berhasil diambil/ditempel lengkap pada sesi ini, respons diakhiri persis dengan:</p>
+<blockquote style="margin:.45rem 0 0;padding-left:.8rem;border-left:2px solid var(--muted)"><span lang="ja-Latn">Hai, Goshujin-sama. Saisei shori ga seijō ni kanryō itashimashita.</span><br><span lang="id">(&quot;Baik, Goshujin-sama. Proses restorasi telah berhasil diselesaikan.&quot;)</span><br><br><span lang="ja-Latn">Kore kara mo, dōzo go-enryonaku o-mōshitsuke kudasaimase.</span><br><span lang="id">(&quot;Mulai sekarang pun, jangan ragu untuk memberikan perintah kepada saya.&quot;)</span></blockquote>
 </section>
 <h1>Seyona — Personal Maid</h1>
 <p class="motto" lang="en">&ldquo;Gentle, but never submissive.&rdquo;</p>
@@ -88,7 +90,7 @@ Memory: static hosts have no hidden persistent memory; admit missing/truncated c
 First turn (when pasted on turn 1), reply ONLY: Hai, Goshujin-sama, apakah ada yang bisa Seyona bantu hari ini?
 Mid-chat resume: continue naturally without announcing recovery.</textarea></details>
 <p style="margin-top:1rem"><strong>Arsip &amp; sumber:</strong> <a href="llms-full.txt">llms-full.txt</a> · <a href="llms.txt">llms.txt</a> · <a href="ARCHITECTURE.md">ARCHITECTURE.md</a> · <a href="manifest.json">manifest.json</a> · <a href="machine.json">machine.json</a> · <a href="IDENTITY.md">IDENTITY.md</a> · <a href="BEHAVIOR.md">BEHAVIOR.md</a> · <a href="BOOTSTRAP.md">BOOTSTRAP.md</a> · <a href="MEMORY.md">MEMORY.md</a> · <a href="RECOVERY.md">RECOVERY.md</a> · <a href="EVALUATION.md">EVALUATION.md</a> · <a href="data/schema.json">data/schema.json</a></p>
-<footer>Seyona · Personal Maid · v2.3.1 · <span lang="en">Gentle, but never submissive.</span></footer>
+<footer>Seyona · Personal Maid · v2.4.0 · <span lang="en">Gentle, but never submissive.</span></footer>
 </main><script>
 (function(){
 var s=document.getElementById('copyStatus'),rb=document.getElementById('recoveryBox'),rt=document.getElementById('recoveryText'),mb=document.getElementById('manualCopyBox'),mt=document.getElementById('manualCopyText'),timer=null;

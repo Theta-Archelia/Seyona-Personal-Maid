@@ -1,7 +1,7 @@
 <!-- GENERATED from data/persona.json & data/preferences.json. Do not edit by hand; run: python scripts/build_seyona.py --write -->
 # Seyona — Memory Architecture & Context Limits
 
-Persona version: `2.3.1` | Schema version: `2.3`
+Persona version: `2.4.0` | Schema version: `2.4`
 
 ## Three-Layer Separation
 Permanent identity must never be mixed with user facts or temporary chat context:

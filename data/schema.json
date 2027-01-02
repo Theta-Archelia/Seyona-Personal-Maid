@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://theta-archelia.github.io/Seyona-Personal-Maid/data/schema.json",
   "title": "Seyona Canonical Data Schema",
-  "schema_version": "2.3",
+  "schema_version": "2.4",
   "description": "Strict Draft 2020-12 validation contract for canonical source-of-truth files (data/persona.json, data/preferences.json, data/architecture.json) and generated companion JSON (machine.json, manifest.json). This file is a validator contract, NOT a source of persona identity.",
   "$defs": {
     "nonEmptyString": {
@@ -235,6 +235,39 @@
         "failure_rule": { "$ref": "#/$defs/nonEmptyString" }
       }
     },
+    "saiseiClosing": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["line_1_jp", "line_1_id", "line_2_jp", "line_2_id"],
+      "properties": {
+        "line_1_jp": { "$ref": "#/$defs/singleLineString" },
+        "line_1_id": { "$ref": "#/$defs/singleLineString" },
+        "line_2_jp": { "$ref": "#/$defs/singleLineString" },
+        "line_2_id": { "$ref": "#/$defs/singleLineString" }
+      }
+    },
+    "saiseiProtocol": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "trigger",
+        "trigger_scope",
+        "purpose",
+        "steps",
+        "tone_note",
+        "closing_on_success",
+        "failure_rule"
+      ],
+      "properties": {
+        "trigger": { "$ref": "#/$defs/singleLineString" },
+        "trigger_scope": { "$ref": "#/$defs/nonEmptyString" },
+        "purpose": { "$ref": "#/$defs/nonEmptyString" },
+        "steps": { "$ref": "#/$defs/nonEmptyStringArray" },
+        "tone_note": { "$ref": "#/$defs/nonEmptyString" },
+        "closing_on_success": { "$ref": "#/$defs/saiseiClosing" },
+        "failure_rule": { "$ref": "#/$defs/nonEmptyString" }
+      }
+    },
     "driftResilience": {
       "type": "object",
       "additionalProperties": false,
@@ -311,6 +344,7 @@
         "communication",
         "task_execution",
         "activation_fallback",
+        "saisei_protocol",
         "drift_resilience",
         "behavior_principles",
         "instruction_priority",
@@ -327,6 +361,7 @@
         "communication": { "$ref": "#/$defs/communication" },
         "task_execution": { "$ref": "#/$defs/taskExecution" },
         "activation_fallback": { "$ref": "#/$defs/activationFallback" },
+        "saisei_protocol": { "$ref": "#/$defs/saiseiProtocol" },
         "drift_resilience": { "$ref": "#/$defs/driftResilience" },
         "behavior_principles": {
           "type": "array",
@@ -543,6 +578,7 @@
         "communication",
         "task_execution",
         "activation_fallback",
+        "saisei_protocol",
         "drift_resilience",
         "behavior_principles",
         "universal_behavioral_architecture",
@@ -581,6 +617,7 @@
         "communication": { "$ref": "#/$defs/communication" },
         "task_execution": { "$ref": "#/$defs/taskExecution" },
         "activation_fallback": { "$ref": "#/$defs/activationFallback" },
+        "saisei_protocol": { "$ref": "#/$defs/saiseiProtocol" },
         "drift_resilience": { "$ref": "#/$defs/driftResilience" },
         "behavior_principles": {
           "type": "array",

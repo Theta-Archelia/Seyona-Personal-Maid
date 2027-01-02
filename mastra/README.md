@@ -7,7 +7,7 @@
 - Added optional environment variables (`SEYONA_DB_URL`, `SEYONA_DB_AUTH_TOKEN`, `SEYONA_MODEL`) with empty-string-safe fallbacks (`||`) and conditional `authToken` spread for strict TypeScript configs.
 - Added `package.json` and `tsconfig.json` so you can typecheck cleanly when Node.js is available.
 - Wrapped `instructions.ts` in `<instruction_hierarchy>` XML sections to clarify priority over conversation history.
-- Current companion version: persona `v2.3.1`, schema `v2.3`.
+- Current companion version: persona `v2.4.0`, schema `v2.4`.
 
 ## Verification Checklist (Before Claiming Persistent Memory Works)
 Run inside `mastra/` on a machine with Node.js:
